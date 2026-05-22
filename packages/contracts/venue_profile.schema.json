@@ -1,0 +1,126 @@
+{
+  "$defs": {
+    "EventCategory": {
+      "description": "The 11 launch categories (CLAUDE.md). Each maps to a signature UI accent, but the\nUI never relies on colour alone \u2014 always colour + icon + label.",
+      "enum": [
+        "music",
+        "theatre",
+        "nightlife",
+        "food_wine",
+        "sports",
+        "art",
+        "family",
+        "civic",
+        "festivals",
+        "community",
+        "conferences"
+      ],
+      "title": "EventCategory",
+      "type": "string"
+    },
+    "ProfileSource": {
+      "description": "Where a piece of the profile came from (e.g. a Google Maps listing, a Reddit\nthread, a press article). Attribution is mandatory.",
+      "properties": {
+        "name": {
+          "description": "e.g. 'google_maps', 'reddit', 'press'.",
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "url": {
+          "format": "uri",
+          "maxLength": 2083,
+          "minLength": 1,
+          "title": "Url",
+          "type": "string"
+        },
+        "fetched_at": {
+          "format": "date-time",
+          "title": "Fetched At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "url"
+      ],
+      "title": "ProfileSource",
+      "type": "object"
+    }
+  },
+  "description": "Characteristic summary of a venue. NOT an event and cannot become one.",
+  "properties": {
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "venue_id": {
+      "description": "FK to the Venue this profile describes.",
+      "format": "uuid",
+      "title": "Venue Id",
+      "type": "string"
+    },
+    "genres": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Genres",
+      "type": "array"
+    },
+    "typical_categories": {
+      "items": {
+        "$ref": "#/$defs/EventCategory"
+      },
+      "title": "Typical Categories",
+      "type": "array"
+    },
+    "busy_days": {
+      "description": "e.g. ['friday', 'saturday'].",
+      "items": {
+        "type": "string"
+      },
+      "title": "Busy Days",
+      "type": "array"
+    },
+    "vibe": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Short free-text characterisation; AI-summarised.",
+      "title": "Vibe"
+    },
+    "confidence": {
+      "default": 0.0,
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Confidence",
+      "type": "number"
+    },
+    "summarized_at": {
+      "format": "date-time",
+      "title": "Summarized At",
+      "type": "string"
+    },
+    "sources": {
+      "items": {
+        "$ref": "#/$defs/ProfileSource"
+      },
+      "minItems": 1,
+      "title": "Sources",
+      "type": "array"
+    }
+  },
+  "required": [
+    "venue_id",
+    "sources"
+  ],
+  "title": "VenueProfile",
+  "type": "object"
+}

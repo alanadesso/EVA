@@ -1,0 +1,32 @@
+# Local infra for EVA. Not required for the current walking skeleton (the backend runs
+# on an in-memory seed), but wired correctly so the first real persistence/cache step
+# is `docker compose up -d` away. See CLAUDE.md → Data.
+services:
+  db:
+    # PostGIS, not plain postgres — geo is core (events inherit venue coordinates).
+    # This tag publishes arm64, so it runs natively on Apple Silicon.
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_USER: eva
+      POSTGRES_PASSWORD: eva
+      POSTGRES_DB: eva
+    ports:
+      - "5432:5432"
+    volumes:
+      - eva_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U eva"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - eva_redisdata:/data
+
+volumes:
+  eva_pgdata:
+  eva_redisdata:

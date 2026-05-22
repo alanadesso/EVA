@@ -1,0 +1,265 @@
+@import "tailwindcss";
+
+/* =============================================================================
+   EVA DESIGN SYSTEM — tokens only. Components consume tokens, never literals.
+   Bold & expressive: high-contrast base + electric violet/blue accent + acid
+   highlight. Light + dark (system default, overridable via .dark class).
+   ========================================================================== */
+
+:root {
+  /* --- Color: surfaces & text (light theme, crisp off-white base) --- */
+  --bg: #f7f7fa;
+  --surface: #ffffff;
+  --surface-2: #f0f0f5;
+  --text: #0b0b12; /* near-black */
+  --muted: #5b5b6b;
+  --border: #e2e2ec;
+
+  /* --- Color: electric accents --- */
+  --accent: #5b2ff5; /* electric violet — AA on white & near-black */
+  --accent-foreground: #ffffff;
+  --highlight: #c8ff2e; /* acid lime — use sparingly, decorative */
+  --highlight-foreground: #0b0b12;
+
+  /* --- Color: semantic (swipe) --- */
+  --like: #0a8f5b; /* right-swipe / add — AA on white */
+  --success: #0a8f5b;
+  --like-foreground: #ffffff;
+  --dismiss: #d8203a; /* left-swipe / dismiss — AA on white */
+  --danger: #d8203a;
+  --dismiss-foreground: #ffffff;
+
+  /* --- Color: 11 category accents (paired ALWAYS with icon + label) --- */
+  --cat-music: #7c3aed;
+  --cat-theatre: #db2777;
+  --cat-nightlife: #4338ca;
+  --cat-food_wine: #c2410c;
+  --cat-sports: #047857;
+  --cat-art: #b91c1c;
+  --cat-family: #0369a1;
+  --cat-civic: #4d7c0f;
+  --cat-festivals: #be185d;
+  --cat-community: #0e7490;
+  --cat-conferences: #6d28d9;
+
+  /* --- Type scale (rem). Tight leading on display sizes. --- */
+  --font-display: var(--font-display-src), "Space Grotesk", system-ui, sans-serif;
+  --font-body: var(--font-body-src), "Inter", system-ui, sans-serif;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+  --text-3xl: 2.25rem;
+  --text-display-sm: 2.75rem;
+  --text-display: 3.5rem;
+  --text-display-lg: 4.5rem;
+
+  --leading-tight: 1.02; /* display */
+  --leading-snug: 1.18;
+  --leading-normal: 1.55; /* body */
+
+  /* --- Spacing scale --- */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4rem;
+
+  /* --- Radius (single big-rounded-card token + a pill) --- */
+  --radius: 1.5rem;
+  --radius-pill: 999px;
+
+  /* --- Elevation --- */
+  --elevation-1: 0 1px 2px rgba(11, 11, 18, 0.06),
+    0 1px 1px rgba(11, 11, 18, 0.04);
+  --elevation-2: 0 10px 30px rgba(11, 11, 18, 0.12),
+    0 2px 8px rgba(11, 11, 18, 0.08);
+  --elevation-3: 0 24px 60px rgba(11, 11, 18, 0.22),
+    0 8px 24px rgba(11, 11, 18, 0.14);
+
+  /* --- Motion --- */
+  --dur-fast: 140ms;
+  --dur-base: 240ms;
+  --dur-slow: 420ms;
+  --ease-spring: cubic-bezier(0.22, 1.4, 0.36, 1);
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Dark theme: explicit .dark class OR system preference. */
+.dark {
+  --bg: #07070c;
+  --surface: #121219;
+  --surface-2: #1c1c27;
+  --text: #f5f5fb;
+  --muted: #a0a0b4;
+  --border: #2a2a38;
+
+  --accent: #8b6bff; /* lighter violet for AA on dark surfaces */
+  --accent-foreground: #07070c;
+  --highlight: #d4ff44;
+  --highlight-foreground: #07070c;
+
+  --like: #2fd28a;
+  --success: #2fd28a;
+  --like-foreground: #07070c;
+  --dismiss: #ff5d6e;
+  --danger: #ff5d6e;
+  --dismiss-foreground: #07070c;
+
+  --cat-music: #a78bfa;
+  --cat-theatre: #f472b6;
+  --cat-nightlife: #818cf8;
+  --cat-food_wine: #fb923c;
+  --cat-sports: #34d399;
+  --cat-art: #f87171;
+  --cat-family: #38bdf8;
+  --cat-civic: #a3e635;
+  --cat-festivals: #f9a8d4;
+  --cat-community: #22d3ee;
+  --cat-conferences: #c4b5fd;
+
+  --elevation-1: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --elevation-2: 0 10px 30px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.4);
+  --elevation-3: 0 24px 60px rgba(0, 0, 0, 0.7), 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) {
+    --bg: #07070c;
+    --surface: #121219;
+    --surface-2: #1c1c27;
+    --text: #f5f5fb;
+    --muted: #a0a0b4;
+    --border: #2a2a38;
+
+    --accent: #8b6bff;
+    --accent-foreground: #07070c;
+    --highlight: #d4ff44;
+    --highlight-foreground: #07070c;
+
+    --like: #2fd28a;
+    --success: #2fd28a;
+    --like-foreground: #07070c;
+    --dismiss: #ff5d6e;
+    --danger: #ff5d6e;
+    --dismiss-foreground: #07070c;
+
+    --cat-music: #a78bfa;
+    --cat-theatre: #f472b6;
+    --cat-nightlife: #818cf8;
+    --cat-food_wine: #fb923c;
+    --cat-sports: #34d399;
+    --cat-art: #f87171;
+    --cat-family: #38bdf8;
+    --cat-civic: #a3e635;
+    --cat-festivals: #f9a8d4;
+    --cat-community: #22d3ee;
+    --cat-conferences: #c4b5fd;
+
+    --elevation-1: 0 1px 2px rgba(0, 0, 0, 0.5);
+    --elevation-2: 0 10px 30px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.4);
+    --elevation-3: 0 24px 60px rgba(0, 0, 0, 0.7), 0 8px 24px rgba(0, 0, 0, 0.5);
+  }
+}
+
+/* -----------------------------------------------------------------------------
+   Map design tokens -> Tailwind v4 theme so utilities like `bg-surface`,
+   `text-accent`, `rounded-card`, `font-display`, `shadow-elevation-2` work.
+   --------------------------------------------------------------------------- */
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-highlight: var(--highlight);
+  --color-highlight-foreground: var(--highlight-foreground);
+
+  --color-like: var(--like);
+  --color-success: var(--success);
+  --color-like-foreground: var(--like-foreground);
+  --color-dismiss: var(--dismiss);
+  --color-danger: var(--danger);
+  --color-dismiss-foreground: var(--dismiss-foreground);
+
+  --color-cat-music: var(--cat-music);
+  --color-cat-theatre: var(--cat-theatre);
+  --color-cat-nightlife: var(--cat-nightlife);
+  --color-cat-food_wine: var(--cat-food_wine);
+  --color-cat-sports: var(--cat-sports);
+  --color-cat-art: var(--cat-art);
+  --color-cat-family: var(--cat-family);
+  --color-cat-civic: var(--cat-civic);
+  --color-cat-festivals: var(--cat-festivals);
+  --color-cat-community: var(--cat-community);
+  --color-cat-conferences: var(--cat-conferences);
+
+  --font-display: var(--font-display);
+  --font-body: var(--font-body);
+
+  --text-display-sm: var(--text-display-sm);
+  --text-display: var(--text-display);
+  --text-display-lg: var(--text-display-lg);
+
+  --radius-card: var(--radius);
+  --radius-pill: var(--radius-pill);
+
+  --shadow-elevation-1: var(--elevation-1);
+  --shadow-elevation-2: var(--elevation-2);
+  --shadow-elevation-3: var(--elevation-3);
+
+  --ease-spring: var(--ease-spring);
+  --ease-standard: var(--ease-standard);
+}
+
+/* --- Base element styling driven by tokens --- */
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  line-height: var(--leading-normal);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  line-height: var(--leading-tight);
+  letter-spacing: -0.02em;
+}
+
+/* Strong, visible focus states (bold design direction). */
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* Respect reduced-motion: kill non-essential animation. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

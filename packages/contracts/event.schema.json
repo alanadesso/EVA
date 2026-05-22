@@ -1,0 +1,282 @@
+{
+  "$defs": {
+    "EventCategory": {
+      "description": "The 11 launch categories (CLAUDE.md). Each maps to a signature UI accent, but the\nUI never relies on colour alone \u2014 always colour + icon + label.",
+      "enum": [
+        "music",
+        "theatre",
+        "nightlife",
+        "food_wine",
+        "sports",
+        "art",
+        "family",
+        "civic",
+        "festivals",
+        "community",
+        "conferences"
+      ],
+      "title": "EventCategory",
+      "type": "string"
+    },
+    "EventSource": {
+      "description": "Provenance for an event. Every canonical event keeps at least one of these so it\nalways links back to where the fact came from, with a freshness timestamp.",
+      "properties": {
+        "name": {
+          "description": "Source/adapter name, e.g. 'ticketmaster'.",
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "url": {
+          "description": "Canonical link back to the event on the source.",
+          "format": "uri",
+          "maxLength": 2083,
+          "minLength": 1,
+          "title": "Url",
+          "type": "string"
+        },
+        "fetched_at": {
+          "description": "When this source was last read (UTC).",
+          "format": "date-time",
+          "title": "Fetched At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "url"
+      ],
+      "title": "EventSource",
+      "type": "object"
+    },
+    "EventStatus": {
+      "description": "Lifecycle state. Cancelled / sold-out / postponed are handled explicitly so they\ncan be surfaced on the card rather than silently dropped.",
+      "enum": [
+        "scheduled",
+        "cancelled",
+        "sold_out",
+        "postponed"
+      ],
+      "title": "EventStatus",
+      "type": "string"
+    },
+    "Venue": {
+      "description": "A physical place where events happen.\n\n``place_id`` is optional because long-tail / cold-start venues may be recorded\nbefore they are geocoded, but coordinates should be populated as soon as known so\nevents can inherit location.",
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Type"
+        },
+        "place_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Place Id"
+        },
+        "latitude": {
+          "anyOf": [
+            {
+              "maximum": 90.0,
+              "minimum": -90.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Latitude"
+        },
+        "longitude": {
+          "anyOf": [
+            {
+              "maximum": 180.0,
+              "minimum": -180.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Longitude"
+        },
+        "timezone": {
+          "default": "Europe/Zurich",
+          "title": "Timezone",
+          "type": "string"
+        },
+        "city": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "City"
+        },
+        "website": {
+          "anyOf": [
+            {
+              "format": "uri",
+              "maxLength": 2083,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Website"
+        },
+        "instagram": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Instagram"
+        },
+        "facebook": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Facebook"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Venue",
+      "type": "object"
+    }
+  },
+  "description": "The single deduplicated representation of an event, regardless of how many sources\nreported it. This is the contract the frontend consumes and that every source adapter\nmust validate into.",
+  "properties": {
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "title": {
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    },
+    "description": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Description"
+    },
+    "category": {
+      "$ref": "#/$defs/EventCategory"
+    },
+    "starts_at": {
+      "format": "date-time",
+      "title": "Starts At",
+      "type": "string"
+    },
+    "ends_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Ends At"
+    },
+    "venue": {
+      "$ref": "#/$defs/Venue"
+    },
+    "status": {
+      "$ref": "#/$defs/EventStatus",
+      "default": "scheduled"
+    },
+    "image_url": {
+      "anyOf": [
+        {
+          "format": "uri",
+          "maxLength": 2083,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Image Url"
+    },
+    "image_is_ai_generated": {
+      "default": false,
+      "title": "Image Is Ai Generated",
+      "type": "boolean"
+    },
+    "sources": {
+      "items": {
+        "$ref": "#/$defs/EventSource"
+      },
+      "minItems": 1,
+      "title": "Sources",
+      "type": "array"
+    }
+  },
+  "required": [
+    "title",
+    "category",
+    "starts_at",
+    "venue",
+    "sources"
+  ],
+  "title": "Event",
+  "type": "object"
+}

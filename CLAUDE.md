@@ -11,17 +11,38 @@ A **preference-aware event aggregator** (Lugano first, built to scale beyond). I
 
 ## Repository status (read first)
 
-This repo is **pre-implementation**. As of this writing it contains only:
-- `CLAUDE.md` — this file (technical + product spec).
-- `Lugano_Event_Aggregator_Research.md` — business case, market, competitors, monetization, roadmap.
-- `.env.example` — template of the credentials/config the app will need (copy to `.env`, which is gitignored).
+**Walking skeleton in place.** One end-to-end vertical slice runs: backend `/shortlist`
+serves source-linked canonical events (live via the Ticketmaster adapter when a key is
+set, else a cold-start Lugano seed) → the Next.js swipe deck renders them. The
+source-adapter abstraction, the `ai-hub` LLM boundary, and the public-data
+venue-profiling research seam are scaffolded (live with creds, fixtures otherwise).
 
-There is **no application code, no `pyproject.toml`, and no `package.json` yet** — do not look for an existing `src/`, backend, or frontend; none exists. There are therefore **no build/lint/test commands to document yet**. Once tooling is scaffolded, record the real commands here (test runner + single-test invocation, lint, dev server) and update this section.
+Layout: `backend/` (uv + FastAPI + Pydantic), `frontend/` (Next.js 16, static-export
+ready for Capacitor), `packages/contracts/` (shared Event/VenueProfile JSON Schema,
+**generated** from the Pydantic models — Pydantic stays the source of truth; regenerate
+with `scripts/export_contracts.py` after changing a model). `docker-compose.yml`
+(PostGIS + Redis) exists but is **not yet wired** — the slice runs infra-free.
 
-When scaffolding begins, follow the **Tech stack** and **Tooling & workflow conventions** sections below:
-- Backend Python deps/venv/run via **`uv`** (e.g. `uv run`, `uv sync`); FastAPI + Pydantic.
-- Frontend via **Next.js 16** (App Router), i18n-scaffolded, English-only at launch.
-- Plan with **brainstorming**, build via **feature-dev**, fetch docs via **context7**, route LLM calls through **ai-hub**.
+**Commands** (also in `README.md`):
+- Backend (from `backend/`): `uv sync`; `uv run uvicorn eva_api.main:app --reload --port 8000`;
+  `uv run pytest` (all, offline) / `uv run pytest tests/test_shortlist.py` (single);
+  `uv run ruff check .` + `uv run ruff format .`; `uv run python scripts/export_contracts.py`.
+- Frontend (from `frontend/`): `npm install`; `npm run dev` (→ `/en/deck`);
+  `npm run build` (static `./out`, **must stay green** — proves no server-only feature
+  broke static export / Capacitor compatibility); `npm run lint`.
+
+**Still unbuilt** (clean seams left for these): additional source adapters, authorized
+IG/FB ingestion, dedup, DB/PostGIS persistence, Redis cache, search/ranking, auth,
+Stripe, moderation, Capacitor wrap. Follow **Tech stack** + **Tooling & workflow
+conventions** below; plan with **brainstorming**, build via **feature-dev**, fetch docs
+via **context7**, route LLM calls through the **ai-hub** layer (`backend/src/eva_api/aihub.py`).
+
+**Gotchas baked into the scaffold:** frontend is `output: 'export'` (no middleware/proxy,
+no `/api` rewrites, `images.unoptimized` — i18n uses a `[locale]` segment, the API is
+called cross-origin so the backend ships CORS); `pydantic-settings` reads the repo-root
+`.env` via `../.env` relative to the `backend/` CWD; the canonical `Event` requires
+`len(sources) >= 1` (sourceless events raise) and `VenueProfile` has **no date field** by
+design (a profile can never become an event).
 
 ## Core principles (do not violate)
 

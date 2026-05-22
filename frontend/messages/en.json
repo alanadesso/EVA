@@ -1,0 +1,59 @@
+{
+  "app": {
+    "name": "EVA",
+    "tagline": "Lugano events, narrowed to your taste."
+  },
+  "home": {
+    "kicker": "Like a local",
+    "heading": "Find what's on tonight in Lugano.",
+    "body": "EVA aggregates real events from across the city, ranks them to your taste, and lets you build a personal agenda — swipe by swipe.",
+    "ctaDeck": "Open the discovery deck",
+    "disclaimer": "Every event links back to its real source. We never invent events."
+  },
+  "deck": {
+    "title": "Discovery deck",
+    "subtitle": "Swipe right to add, left to dismiss.",
+    "loading": "Finding events for you…",
+    "empty": "You're all caught up. No more events in your shortlist right now.",
+    "errorTitle": "Couldn't reach the live index",
+    "errorBody": "Showing sample events so you can still explore."
+  },
+  "card": {
+    "venuePrefix": "at",
+    "sourceLabel": "Source",
+    "viewSource": "View on {source}",
+    "aiImageLabel": "AI-generated image",
+    "aiImageTooltip": "This artwork was generated from the event's real details. It is presentational only.",
+    "noImageAlt": "No event image available"
+  },
+  "status": {
+    "scheduled": "Scheduled",
+    "cancelled": "Cancelled",
+    "sold_out": "Sold out",
+    "postponed": "Postponed"
+  },
+  "category": {
+    "music": "Music",
+    "theatre": "Theatre",
+    "nightlife": "Nightlife",
+    "food_wine": "Food & Wine",
+    "sports": "Sports",
+    "art": "Art",
+    "family": "Family",
+    "civic": "Civic",
+    "festivals": "Festivals",
+    "community": "Community",
+    "conferences": "Conferences"
+  },
+  "actions": {
+    "add": "Add to agenda",
+    "dismiss": "Dismiss",
+    "undo": "Undo",
+    "undoLast": "Undo last swipe"
+  },
+  "a11y": {
+    "addedToast": "Added \"{title}\" to your agenda.",
+    "dismissedToast": "Dismissed \"{title}\".",
+    "deckProgress": "{remaining} of {total} events remaining"
+  }
+}
