@@ -1,9 +1,11 @@
-"""On-demand ingest pass: populate the Supabase store the app serves from.
+"""On-demand ingest pass: populate the store the app serves from.
 
 The app does NOT call source adapters per request — it serves events recently INGESTED
 into the store (CLAUDE.md pipeline: aggregate -> store -> serve). This script is that
 ingest step: it gathers a SMALL, capped set of events (a few per source) PLUS the
-cold-start seed as dummy data, and upserts them into the Supabase ``events`` table.
+cold-start seed as dummy data, and upserts them into the configured store's ``events``
+table. The backend is chosen by ``STORE_BACKEND`` (SQLite by default — zero setup —, or
+Postgres / Supabase).
 
     uv run python scripts/ingest.py                   # ~5 per live source + seed dummy data
     uv run python scripts/ingest.py --per-source 3    # cap live sources tighter
@@ -11,11 +13,13 @@ cold-start seed as dummy data, and upserts them into the Supabase ``events`` tab
 
 It is intentionally SMALL: a few results per source so the store stays lean and cheap (the
 *prefilter, then aggregate* principle). It is idempotent — re-running upserts on the event
-``id`` rather than duplicating.
+``id`` rather than duplicating. The store's schema is created on demand (SQLite/Postgres),
+so a fresh DB just works.
 
 CRON: this is the entrypoint a scheduled job will call later to keep the store fresh (NOT
-wired to a scheduler yet). Safe to run with no Supabase keys configured — it prints setup
-guidance and exits 0 without touching anything.
+wired to a scheduler yet). Safe to run with no store configured (STORE_BACKEND=none, or a
+Postgres/Supabase backend missing its credentials) — it prints setup guidance and exits 0
+without touching anything.
 """
 
 from __future__ import annotations
@@ -74,33 +78,34 @@ async def _gather_events(settings: Settings, *, per_source: int, dummy_only: boo
 async def _run(*, per_source: int, dummy_only: bool) -> int:
     settings = Settings()
 
-    print("EVA ingest pass (populate the served Supabase store)")
-    if not settings.supabase_enabled:
+    print(f"EVA ingest pass (populate the served store — STORE_BACKEND={settings.store_backend})")
+    store = get_event_store(settings)
+    if store is None:
         print(
-            "\n  Supabase is not configured — nothing was written.\n"
-            "  To enable the store:\n"
-            "    1. Set SUPABASE_URL and SUPABASE_KEY in .env\n"
-            "       (service-role key for the ingest writer; anon key also works).\n"
-            "    2. Run backend/supabase/schema.sql in the Supabase SQL editor to create\n"
-            "       the `events` table.\n"
-            "    3. Re-run: uv run python scripts/ingest.py\n"
-            "  Until then /shortlist serves the live/seed fallback (graceful degradation)."
+            "\n  No store is configured — nothing was written.\n"
+            "  Pick a backend with STORE_BACKEND in .env:\n"
+            "    STORE_BACKEND=sqlite   (default) — zero setup, writes a local eva.db file.\n"
+            "    STORE_BACKEND=postgres           — set DATABASE_URL to your Postgres URL.\n"
+            "    STORE_BACKEND=supabase           — set SUPABASE_URL + SUPABASE_KEY, then run\n"
+            "                                       backend/supabase/schema.sql in the editor.\n"
+            "  Then re-run: uv run python scripts/ingest.py\n"
+            "  Until a store is reachable /shortlist serves the live/seed fallback."
         )
         return 0
 
     print("-" * 72)
     events = await _gather_events(settings, per_source=per_source, dummy_only=dummy_only)
 
-    store = get_event_store(settings)
-    if store is None:  # defensive: supabase_enabled was True, so this shouldn't happen.
-        print("  Store unavailable despite configured keys — nothing written.")
-        return 0
-
     try:
+        # Create the table on demand so a fresh SQLite/Postgres DB just works. The Supabase
+        # store has no ensure_schema (its table is provisioned via schema.sql) — skip it.
+        ensure_schema = getattr(store, "ensure_schema", None)
+        if callable(ensure_schema):
+            ensure_schema()
         written = store.upsert_events(events)
     except StoreError as exc:
         print(f"  ERROR: upsert failed: {exc}")
-        print("  Check the table exists (run backend/supabase/schema.sql) and the key is valid.")
+        print("  Check the store is reachable (DATABASE_URL / SUPABASE_* / SQLite path) and valid.")
         return 1
 
     print("-" * 72)

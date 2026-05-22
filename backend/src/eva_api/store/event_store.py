@@ -148,11 +148,18 @@ class EventStore:
         return events
 
 
+# Explicit alias making the backend-specific name available alongside the historical
+# ``EventStore`` name (kept for back-compat with existing imports/tests).
+SupabaseEventStore = EventStore
+
+
 def get_event_store(settings: Settings) -> EventStore | None:
-    """Construct an :class:`EventStore` from settings, or ``None`` when unconfigured.
+    """Construct a Supabase :class:`EventStore` from settings, or ``None`` when unconfigured.
 
     Returning ``None`` (rather than raising) lets the caller fall back to the live/seed
-    path when Supabase keys are not set — the graceful-degradation contract.
+    path when Supabase keys are not set — the graceful-degradation contract. The
+    backend-dispatching factory lives in :mod:`eva_api.store` and delegates here for the
+    ``store_backend="supabase"`` case.
     """
     if not settings.supabase_enabled:
         return None

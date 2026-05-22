@@ -36,25 +36,25 @@ async def _active_events(
 ) -> tuple[list[Event], Literal["store", "live", "seed"]]:
     """Return the active-index events plus their source label ("store"/"live"/"seed").
 
-    Store path FIRST (the normal path: events recently ingested into Supabase, served
-    without hitting source adapters per request). When the store is unconfigured, empty,
-    or errors, degrade gracefully to the existing live aggregation, then to the cold-start
-    seed. The active-index filter and the source-link invariant hold on every path.
+    Store path FIRST (the normal path: events recently ingested into the configured store
+    — SQLite by default, Postgres or Supabase optionally — served without hitting source
+    adapters per request). When the store is unconfigured, empty, or errors, degrade
+    gracefully to the existing live aggregation, then to the cold-start seed. The
+    active-index filter and the source-link invariant hold on every path.
     """
 
-    if settings.supabase_enabled:
-        try:
-            store = get_event_store(settings)
-            if store is not None:
-                stored = [event for event in store.list_active_events() if event.is_active]
-                if stored:
-                    logger.info("shortlist: serving %d stored events", len(stored))
-                    return stored, "store"
-                logger.info("shortlist: store empty; falling back to live/seed")
-        except StoreError:
-            # The store is configured but unreachable/broken — never fail the endpoint,
-            # fall through to the live/seed path (CLAUDE.md: graceful degradation).
-            logger.exception("shortlist: store read failed; falling back to live/seed")
+    try:
+        store = get_event_store(settings)
+        if store is not None:
+            stored = [event for event in store.list_active_events() if event.is_active]
+            if stored:
+                logger.info("shortlist: serving %d stored events", len(stored))
+                return stored, "store"
+            logger.info("shortlist: store empty; falling back to live/seed")
+    except StoreError:
+        # The store is configured but unreachable/broken — never fail the endpoint,
+        # fall through to the live/seed path (CLAUDE.md: graceful degradation).
+        logger.exception("shortlist: store read failed; falling back to live/seed")
 
     if settings.ticketmaster_key:
         try:

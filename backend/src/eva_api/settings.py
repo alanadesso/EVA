@@ -10,6 +10,7 @@ given integration is wired up (``extra="ignore"`` so unknown keys don't fail val
 from __future__ import annotations
 
 from functools import lru_cache
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -46,13 +47,29 @@ class Settings(BaseSettings):
     songkick_api_key: str | None = None
     predicthq_token: str | None = None
 
-    # --- Persistence: Supabase (the served store) -----------------------------------
+    # --- Persistence: which backend serves the event index ---------------------------
     # The app serves events recently INGESTED into this store (scripts/ingest.py), not
-    # live source calls per request. Optional for the PoC: when unset the store layer is
-    # disabled and /shortlist falls back to the existing live/seed behaviour (graceful
-    # degradation). `supabase_key` may be the service-role key (for the ingest writer) or
-    # the anon key for the read path; the PoC accepts either. Events table SQL:
-    # backend/supabase/schema.sql.
+    # live source calls per request. `store_backend` selects the backend:
+    #   "sqlite"   — zero-setup open-source default; a local file (`sqlite_path`).
+    #   "postgres" — open-source Postgres (e.g. the docker-compose postgis service) via
+    #                `database_url`; disabled (None) when `database_url` is unset.
+    #   "supabase" — the hosted Supabase path; disabled when SUPABASE_* are unset.
+    #   "none"     — no store; /shortlist falls back to the live/seed path.
+    # When the selected store is unavailable the layer is disabled and /shortlist degrades
+    # gracefully to live/seed.
+    store_backend: Literal["sqlite", "postgres", "supabase", "none"] = "sqlite"
+
+    # SQLite file path (relative to the backend CWD), used when store_backend="sqlite".
+    sqlite_path: str = "eva.db"
+
+    # Postgres connection URL, used when store_backend="postgres" (e.g.
+    # postgresql+psycopg://user:pass@localhost:5432/eva). None disables the postgres store.
+    database_url: str | None = None
+
+    # --- Persistence: Supabase (an optional hosted store, kept for later) -------------
+    # Active only when store_backend="supabase". `supabase_key` may be the service-role
+    # key (for the ingest writer) or the anon key for the read path; the PoC accepts
+    # either. Events table SQL: backend/supabase/schema.sql.
     supabase_url: str | None = None
     supabase_key: str | None = None
 
