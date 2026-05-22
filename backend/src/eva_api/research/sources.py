@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
 import httpx
+from pydantic import HttpUrl, TypeAdapter
 
 from eva_api.models.venue import Venue
 from eva_api.models.venue_profile import ProfileSource
@@ -28,6 +29,7 @@ from eva_api.settings import Settings
 logger = logging.getLogger(__name__)
 
 _HTTP_TIMEOUT_SECONDS = 15.0
+_URL = TypeAdapter(HttpUrl)
 
 
 @dataclass(frozen=True)
@@ -91,7 +93,7 @@ def reddit_mentions(venue: Venue, settings: Settings) -> list[Signal]:
             Signal(
                 source=ProfileSource(
                     name="reddit",
-                    url=f"https://www.reddit.com{permalink}",
+                    url=_URL.validate_python(f"https://www.reddit.com{permalink}"),
                 ),
                 text=text,
             )
@@ -113,7 +115,9 @@ def google_maps_signals(venue: Venue, settings: Settings) -> list[Signal]:
         logger.info("Google Maps gather skipped for %s (api_key or place_id missing)", venue.name)
         return []
 
-    listing_url = f"https://www.google.com/maps/place/?q=place_id:{venue.place_id}"
+    listing_url = _URL.validate_python(
+        f"https://www.google.com/maps/place/?q=place_id:{venue.place_id}"
+    )
 
     try:
         with httpx.Client(timeout=_HTTP_TIMEOUT_SECONDS) as client:

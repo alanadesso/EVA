@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Space_Grotesk, Inter } from "next/font/google";
 import "./globals.css";
+import { AnalyticsProvider } from "@/components/AnalyticsProvider";
 
 // Bold variable display font for headings; clean neutral body font.
 const display = Space_Grotesk({
@@ -28,7 +29,9 @@ export default function RootLayout({
   // Font CSS variables are applied here so they cascade to every locale tree.
   return (
     <html lang="en" className={`${display.variable} ${body.variable}`}>
-      <body className="min-h-full">{children}</body>
+      <body className="min-h-full">
+        <AnalyticsProvider>{children}</AnalyticsProvider>
+      </body>
     </html>
   );
 }

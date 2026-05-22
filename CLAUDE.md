@@ -11,11 +11,22 @@ A **preference-aware event aggregator** (Lugano first, built to scale beyond). I
 
 ## Repository status (read first)
 
-**Walking skeleton in place.** One end-to-end vertical slice runs: backend `/shortlist`
-serves source-linked canonical events (live via the Ticketmaster adapter when a key is
-set, else a cold-start Lugano seed) → the Next.js swipe deck renders them. The
-source-adapter abstraction, the `ai-hub` LLM boundary, and the public-data
-venue-profiling research seam are scaffolded (live with creds, fixtures otherwise).
+**Walking skeleton + tooling expansion in place.** Backend `/shortlist?q=...` parses a
+free-text query (`query/parser.py`, ai-hub + heuristic fallback), aggregates across source
+adapters, **ranks** to the query (`ranking/ranker.py`), and serves source-linked canonical
+events (live Ticketmaster when keyed, else cold-start seed) → the Next.js swipe deck.
+
+Source adapters (`adapters/`, all guarded on their key, register in `registry.py`):
+**ticketmaster** (live; uses the *Consumer Key* via `settings.ticketmaster_key`),
+**predicthq**, **eventfrog**, **songkick** (partner-gated), **bandsintown** (artist-scoped),
+and **research** — a web-research adapter that LLM-extracts events from public Lugano pages
+(`research/extractor.py` + `data/lugano_sources.py`), robots/rate-limit/cache-respecting,
+low-confidence → `research/moderation.py`. All LLM calls go through `aihub.py`.
+Venue profiling: `research/sources.py` (Reddit API + Google Maps), **Tavily** web search
+(`research/providers/tavily.py`), and an **open-source** path — Nominatim geocoder
+(`geocoding/nominatim.py`, no key) + OSM/Overpass signals (`research/osm.py`).
+Observability: `observability.py` (structlog + `X-Request-ID` middleware + guarded Sentry);
+frontend has client-only Sentry + PostHog (swipe analytics).
 
 Layout: `backend/` (uv + FastAPI + Pydantic), `frontend/` (Next.js 16, static-export
 ready for Capacitor), `packages/contracts/` (shared Event/VenueProfile JSON Schema,
@@ -31,9 +42,11 @@ with `scripts/export_contracts.py` after changing a model). `docker-compose.yml`
   `npm run build` (static `./out`, **must stay green** — proves no server-only feature
   broke static export / Capacitor compatibility); `npm run lint`.
 
-**Still unbuilt** (clean seams left for these): additional source adapters, authorized
-IG/FB ingestion, dedup, DB/PostGIS persistence, Redis cache, search/ranking, auth,
-Stripe, moderation, Capacitor wrap. Follow **Tech stack** + **Tooling & workflow
+**Still unbuilt** (clean seams left for these): JS-rendering scrapers for SPA event sites
+(the raw-HTTP research adapter can't crack luganoeventi/LAC — an Apify-backed scraper is
+the next step), authorized IG/FB ingestion, dedup across sources (registry returns the raw
+union; `aggregate` has the dedup TODO), DB/PostGIS persistence, Redis cache, auth, Stripe,
+Capacitor wrap. Follow **Tech stack** + **Tooling & workflow
 conventions** below; plan with **brainstorming**, build via **feature-dev**, fetch docs
 via **context7**, route LLM calls through the **ai-hub** layer (`backend/src/eva_api/aihub.py`).
 

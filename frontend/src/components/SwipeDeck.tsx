@@ -11,6 +11,7 @@ import {
 } from "framer-motion";
 import type { EventRecord } from "@/lib/types";
 import { useI18n } from "@/i18n/I18nProvider";
+import { capture } from "@/lib/analytics";
 import { EventCard } from "./EventCard";
 
 type Decision = "add" | "dismiss";
@@ -60,6 +61,11 @@ export function SwipeDeck({
     (decision: Decision) => {
       if (!topEvent) return;
       onDecision?.(topEvent, decision);
+      // Analytics: no-op when PostHog isn't initialised (no key configured).
+      capture(decision === "add" ? "event_liked" : "event_dismissed", {
+        event_id: topEvent.id,
+        category: topEvent.category,
+      });
       setHistory((h) => [...h, { event: topEvent, decision }]);
       setCurrent((c) => c + 1);
       showToast(

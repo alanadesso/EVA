@@ -3,30 +3,42 @@
 Live path: aggregate across configured source adapters. On any failure (or when no source
 is configured) fall back to the cold-start seed. Either way, only future/ongoing events
 (the active index) are served.
+
+When the optional ``q`` query param is provided, the free text is parsed into a typed
+``EventQuery`` (AI Hub, with a deterministic heuristic fallback) and the active events are
+**narrowed and ranked** to that intent before being returned. The AI only reorders real,
+source-linked events — it never invents or strips attribution (CLAUDE.md).
 """
 
 from __future__ import annotations
 
 import logging
+from typing import Literal
 
 from fastapi import APIRouter
 
 from eva_api.adapters.registry import aggregate
 from eva_api.data.seed import seed_events
+from eva_api.models import Event
+from eva_api.query import parse_query
+from eva_api.ranking import rank_events
 from eva_api.schemas.shortlist import ShortlistResponse
-from eva_api.settings import get_settings
+from eva_api.settings import Settings, get_settings
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["shortlist"])
 
 
-@router.get("/shortlist", response_model=ShortlistResponse)
-async def get_shortlist() -> ShortlistResponse:
-    settings = get_settings()
+async def _active_events(settings: Settings) -> tuple[list[Event], Literal["live", "seed"]]:
+    """Return the active-index events plus their source label ("live" or "seed").
 
-    # Live path: try configured adapters first.
-    if settings.ticketmaster_api_key:
+    Live path first (when a source is configured); graceful fallback to the cold-start
+    seed on failure or empty coverage. This preserves the existing active-index filter and
+    the source-link invariant regardless of which path serves.
+    """
+
+    if settings.ticketmaster_key:
         try:
             live = await aggregate(settings)
         except Exception:  # noqa: BLE001 — never fail the endpoint on aggregation errors.
@@ -35,7 +47,7 @@ async def get_shortlist() -> ShortlistResponse:
         active_live = [event for event in live if event.is_active]
         if active_live:
             logger.info("shortlist: serving %d live events", len(active_live))
-            return ShortlistResponse(events=active_live, count=len(active_live), source="live")
+            return active_live, "live"
         # Cold start: the source is down or has no Lugano coverage yet — seed the city
         # rather than serve an empty deck (CLAUDE.md: graceful degradation + cold-start seed).
         logger.info("shortlist: live path yielded no active events; falling back to seed")
@@ -43,4 +55,23 @@ async def get_shortlist() -> ShortlistResponse:
         logger.info("shortlist: no live source configured; serving seed")
 
     seeded = [event for event in seed_events() if event.is_active]
-    return ShortlistResponse(events=seeded, count=len(seeded), source="seed")
+    return seeded, "seed"
+
+
+@router.get("/shortlist", response_model=ShortlistResponse)
+async def get_shortlist(q: str | None = None) -> ShortlistResponse:
+    settings = get_settings()
+
+    active, source = await _active_events(settings)
+
+    if q is not None:
+        # Parse the free text into a typed query (never raises) and rank the active events
+        # to that intent. Ranking only reorders — it never adds or removes events.
+        query = parse_query(q, settings)
+        active = rank_events(
+            active,
+            query,
+            reference_point=(settings.default_latitude, settings.default_longitude),
+        )
+
+    return ShortlistResponse(events=active, count=len(active), source=source)

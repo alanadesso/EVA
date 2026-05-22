@@ -14,6 +14,8 @@ dependencies = [
     "pydantic>=2.13.4",
     "pydantic-settings>=2.14.1",
     "requests>=2.34.2",
+    "sentry-sdk[fastapi]>=2.60.0",
+    "structlog>=25.5.0",
     "uvicorn[standard]>=0.47.0",
 ]
 
@@ -35,6 +37,13 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+
+# Type-check shipped code. Test fixtures intentionally pass loose values (e.g. plain
+# strings to Pydantic URL fields, which Pydantic validates at runtime), so they're not
+# gated here.
+[tool.pyright]
+include = ["src"]
+pythonVersion = "3.13"
 
 [dependency-groups]
 dev = [

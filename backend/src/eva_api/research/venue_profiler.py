@@ -21,6 +21,7 @@ from eva_api import aihub
 from eva_api.models.event import EventCategory
 from eva_api.models.venue import Venue
 from eva_api.models.venue_profile import ProfileSource, VenueProfile
+from eva_api.research.providers import get_web_search_provider
 from eva_api.research.sources import (
     Signal,
     WebSearchProvider,
@@ -138,6 +139,11 @@ async def profile_venue(
     LLM call routes through ``eva_api.aihub`` by default; ``llm_chat`` is injectable so
     the network call is mockable in tests.
     """
+
+    # Default to the configured search backend (Tavily when keyed, else null), while an
+    # explicitly-injected provider always wins — keeps the seam fully injectable for tests.
+    if web_provider is None:
+        web_provider = get_web_search_provider(settings)
 
     signals = _gather_signals(venue, settings, web_provider)
     if not signals:
