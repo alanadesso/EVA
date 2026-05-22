@@ -57,6 +57,12 @@ class Settings(BaseSettings):
     # --- Research: web search provider (Tavily) ---
     tavily_api_key: str | None = None
 
+    # --- Scraping: Apify (renders JS-heavy event sites / Google Maps via actors) ---
+    # FREE plan has limited monthly credits, so Apify-backed fetching is OFF by default
+    # and meant for on-demand/batch ingestion (scripts/ingest_research.py), not every request.
+    apify_default_key: str | None = None
+    apify_research_enabled: bool = False
+
     # --- Web-research ingestion (LLM extraction over public pages; needs only ai-hub) ---
     # When on, the research adapter scrapes a curated list of public Lugano program pages
     # and extracts events via the LLM. Cached aggressively (LLM calls are slow/costly).

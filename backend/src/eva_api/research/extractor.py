@@ -13,8 +13,10 @@ Network and LLM failures are caught and also yield ``[]`` (defensive by design).
 
 from __future__ import annotations
 
+import inspect
 import json
 import logging
+from collections.abc import Callable
 from datetime import UTC, datetime
 
 import httpx
@@ -25,6 +27,12 @@ from eva_api.models.event import Event, EventCategory, EventSource
 from eva_api.models.venue import Venue
 from eva_api.research import moderation
 from eva_api.settings import Settings
+
+# A page fetcher takes a URL + Settings and returns the page's text (or ``None`` on
+# failure). The raw-HTTP default reads near-empty HTML on JS-rendered sites; an Apify-backed
+# fetcher (``eva_api.scraping.fetch_page_text``) renders the JS first. Sync OR async — the
+# extractor awaits an awaitable result and uses a plain return otherwise.
+PageFetcher = Callable[[str, Settings], "str | None"]
 
 logger = logging.getLogger(__name__)
 
@@ -80,15 +88,28 @@ class CandidateEvent(BaseModel):
     needs_review: bool
 
 
-async def extract_events_from_page(url: str, settings: Settings) -> list[CandidateEvent]:
+async def extract_events_from_page(
+    url: str,
+    settings: Settings,
+    *,
+    page_fetcher: PageFetcher | None = None,
+) -> list[CandidateEvent]:
     """Fetch ``url``, extract candidate events via the AI Hub, and return them.
+
+    The page fetch is injectable: by default it uses the raw-HTTP ``httpx`` GET (unchanged).
+    When ``page_fetcher`` is supplied it is used instead — e.g. an Apify-backed renderer for
+    JS-heavy sites. If ``page_fetcher`` is ``None`` it is resolved by
+    :func:`_default_page_fetcher` (Apify when ``apify_research_enabled`` + a key are set,
+    otherwise raw HTTP). Whatever the source of the text, the extraction, source-linking
+    (``EventSource(name="research", url=page)``) and moderation routing are identical.
 
     Returns ``[]`` on any network/LLM/parse failure or when the page has no parseable
     events (never fabricates). Candidates below the confidence threshold are flagged
     ``needs_review`` and enqueued into the moderation queue.
     """
 
-    html = await _fetch_page(url)
+    fetcher = page_fetcher or _default_page_fetcher(settings)
+    html = await _call_fetcher(fetcher, url, settings)
     if html is None:
         return []
 
@@ -116,6 +137,38 @@ async def extract_events_from_page(url: str, settings: Settings) -> list[Candida
         candidates.append(candidate)
 
     return candidates
+
+
+def _default_page_fetcher(settings: Settings) -> PageFetcher:
+    """Pick the page fetcher for the research path.
+
+    Uses the Apify renderer when ``apify_research_enabled`` is on AND a key is configured
+    (JS-heavy sites need rendering); otherwise the raw-HTTP GET. Apify is gated like this
+    because it consumes FREE-plan credits — see ``eva_api.scraping``.
+    """
+    if settings.apify_research_enabled and settings.apify_default_key:
+        # Imported lazily so the extractor has no hard dependency on the scraping package
+        # (and importing scraping never costs anything until Apify is actually enabled).
+        from eva_api.scraping import fetch_page_text
+
+        return fetch_page_text
+    return _raw_http_fetcher
+
+
+def _raw_http_fetcher(url: str, _settings: Settings) -> str | None:
+    """The default fetcher: raw HTTP GET (kept async under the hood)."""
+    # Returned as a coroutine; ``_call_fetcher`` awaits it.
+    return _fetch_page(url)  # type: ignore[return-value]
+
+
+async def _call_fetcher(
+    fetcher: PageFetcher, url: str, settings: Settings
+) -> str | None:
+    """Invoke ``fetcher`` and await the result if it is awaitable (sync or async fetcher)."""
+    result = fetcher(url, settings)
+    if inspect.isawaitable(result):
+        return await result
+    return result
 
 
 async def _fetch_page(url: str) -> str | None:
