@@ -16,6 +16,7 @@ dependencies = [
     "requests>=2.34.2",
     "sentry-sdk[fastapi]>=2.60.0",
     "structlog>=25.5.0",
+    "supabase>=2.30.0",
     "uvicorn[standard]>=0.47.0",
 ]
 

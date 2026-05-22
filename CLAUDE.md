@@ -28,6 +28,20 @@ Venue profiling: `research/sources.py` (Reddit API + Google Maps), **Tavily** we
 Observability: `observability.py` (structlog + `X-Request-ID` middleware + guarded Sentry);
 frontend has client-only Sentry + PostHog (swipe analytics).
 
+**Serving from a store (not live per request):** when Supabase is configured
+(`SUPABASE_URL`/`SUPABASE_KEY`), `/shortlist` reads events from the Supabase `events` table
+first (`store/event_store.py`; table = `backend/supabase/schema.sql`), falling back to
+live aggregate → seed when unconfigured/empty/erroring. Populate the store on demand with
+`scripts/ingest.py` (caps ~5/source + seed dummy; a cron will call it later — not wired
+now). `scripts/ingest_research.py` is the separate Apify/LLM web-research ingest.
+
+**Frontend is a multi-view app** (not just the deck): bottom-tab shell (`components/NavBar.tsx`)
+over Home / **Browse** (filterable list, `lib/filter.ts`) / **Map** (OSM via Leaflet, client-only
+dynamic import) / **Discover** (the swipe deck) / **Agenda** (saved events + `.ics` export,
+`lib/ics.ts`) / **Settings** (interests, theme, location, data controls). Shared client state
+(agenda / dismissed / preferences) is localStorage-backed in `lib/store/AppStateProvider.tsx`
+(device-local; no accounts yet). Everything stays `output:'export'`-safe.
+
 Layout: `backend/` (uv + FastAPI + Pydantic), `frontend/` (Next.js 16, static-export
 ready for Capacitor), `packages/contracts/` (shared Event/VenueProfile JSON Schema,
 **generated** from the Pydantic models — Pydantic stays the source of truth; regenerate

@@ -2,6 +2,8 @@ import { notFound } from "next/navigation";
 import { locales, isLocale } from "@/i18n/config";
 import { getMessages } from "@/i18n/messages";
 import { I18nProvider } from "@/i18n/I18nProvider";
+import { AppStateProvider } from "@/lib/store/AppStateProvider";
+import { NavBar } from "@/components/NavBar";
 
 /**
  * Materialise one static route tree per locale. With `output: 'export'` there is
@@ -34,9 +36,13 @@ export default async function LocaleLayout({
     <I18nProvider locale={locale} messages={messages}>
       {/* lang is set on <html> in the root layout; this wrapper scopes the
           translation context for the whole locale subtree. */}
-      <div lang={locale} className="min-h-screen">
-        {children}
-      </div>
+      <AppStateProvider>
+        {/* pb-24 keeps content clear of the fixed bottom tab bar. */}
+        <div lang={locale} className="min-h-screen pb-24">
+          {children}
+        </div>
+        <NavBar />
+      </AppStateProvider>
     </I18nProvider>
   );
 }

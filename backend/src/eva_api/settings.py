@@ -46,6 +46,16 @@ class Settings(BaseSettings):
     songkick_api_key: str | None = None
     predicthq_token: str | None = None
 
+    # --- Persistence: Supabase (the served store) -----------------------------------
+    # The app serves events recently INGESTED into this store (scripts/ingest.py), not
+    # live source calls per request. Optional for the PoC: when unset the store layer is
+    # disabled and /shortlist falls back to the existing live/seed behaviour (graceful
+    # degradation). `supabase_key` may be the service-role key (for the ingest writer) or
+    # the anon key for the read path; the PoC accepts either. Events table SQL:
+    # backend/supabase/schema.sql.
+    supabase_url: str | None = None
+    supabase_key: str | None = None
+
     # --- Venue registry / geocoding ---
     google_maps_api_key: str | None = None
 
@@ -84,6 +94,12 @@ class Settings(BaseSettings):
     default_latitude: float = 46.0037
     default_longitude: float = 8.9511
     default_radius_km: int = 25
+
+    @property
+    def supabase_enabled(self) -> bool:
+        """True when both Supabase credentials are set, so the persistence store can be
+        used. When False, callers must degrade gracefully to the live/seed path."""
+        return bool(self.supabase_url and self.supabase_key)
 
     @property
     def ticketmaster_key(self) -> str | None:

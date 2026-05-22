@@ -8,7 +8,62 @@
     "heading": "Find what's on tonight in Lugano.",
     "body": "EVA aggregates real events from across the city, ranks them to your taste, and lets you build a personal agenda — swipe by swipe.",
     "ctaDeck": "Open the discovery deck",
-    "disclaimer": "Every event links back to its real source. We never invent events."
+    "disclaimer": "Every event links back to its real source. We never invent events.",
+    "browseCta": "Browse all events",
+    "discoverCta": "Discover by swiping",
+    "agendaCount": "{count} saved"
+  },
+  "nav": {
+    "home": "Home",
+    "browse": "Browse",
+    "discover": "Discover",
+    "agenda": "Agenda",
+    "settings": "Settings",
+    "map": "Map"
+  },
+  "browse": {
+    "title": "Browse events",
+    "subtitle": "Filter the full Lugano index by category, date, and distance.",
+    "search": "Search events or venues",
+    "filterCategory": "Category",
+    "filterDate": "When",
+    "filterRadius": "Distance",
+    "dateAnytime": "Anytime",
+    "dateToday": "Today",
+    "dateWeekend": "This weekend",
+    "dateWeek": "Next 7 days",
+    "radiusLabel": "{km} km",
+    "resultCount": "{count} events",
+    "empty": "No events match these filters. Try widening your search.",
+    "clearFilters": "Clear filters"
+  },
+  "agenda": {
+    "title": "Your agenda",
+    "subtitle": "The events you've saved, sorted by start time.",
+    "empty": "Your agenda is empty. Add events from Browse or the discovery deck.",
+    "remove": "Remove",
+    "conflict": "Overlaps another event",
+    "addedOn": "Added {date}",
+    "export": "Export .ics",
+    "exportAll": "Add all to calendar (.ics)",
+    "exportEvent": "Add to calendar"
+  },
+  "settings": {
+    "title": "Settings",
+    "interests": "Your interests",
+    "interestsHint": "Pick the categories you care about. We use these to rank your shortlist.",
+    "theme": "Appearance",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "themeSystem": "System",
+    "location": "Location",
+    "city": "City",
+    "radius": "Search radius",
+    "data": "Your data",
+    "clearDismissed": "Clear dismissed events",
+    "clearAgenda": "Clear agenda",
+    "reset": "Reset all preferences",
+    "cleared": "Done."
   },
   "deck": {
     "title": "Discovery deck",
@@ -47,6 +102,9 @@
   },
   "actions": {
     "add": "Add to agenda",
+    "added": "Added",
+    "hide": "Hide",
+    "remove": "Remove",
     "dismiss": "Dismiss",
     "undo": "Undo",
     "undoLast": "Undo last swipe"
@@ -55,5 +113,15 @@
     "addedToast": "Added \"{title}\" to your agenda.",
     "dismissedToast": "Dismissed \"{title}\".",
     "deckProgress": "{remaining} of {total} events remaining"
+  },
+  "map": {
+    "title": "Map",
+    "subtitle": "Saved and nearby events, plotted on the map.",
+    "loading": "Loading map…",
+    "empty": "No events with a location to show yet.",
+    "missingCoords": "{count} event(s) without a location are not shown.",
+    "recenter": "Recenter on Lugano",
+    "attribution": "© OpenStreetMap contributors",
+    "viewSource": "View source"
   }
 }
