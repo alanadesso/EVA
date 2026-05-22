@@ -1,0 +1,45 @@
+# --- Secrets / local config ---
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# --- Python (uv / FastAPI backend) ---
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.python-version
+
+# --- Node / Next.js frontend ---
+node_modules/
+.next/
+out/
+.turbo/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# --- Editors / OS ---
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# --- Data / runtime ---
+*.sqlite3
+*.db
+.dagster/
+logs/
+*.log
