@@ -11,7 +11,9 @@
     "disclaimer": "Every event links back to its real source. We never invent events.",
     "browseCta": "Browse all events",
     "discoverCta": "Discover by swiping",
-    "agendaCount": "{count} saved"
+    "agendaCount": "{count} saved",
+    "placesCta": "See places",
+    "placesCtaHint": "AI-generated venue cards from public mentions."
   },
   "nav": {
     "home": "Home",
@@ -19,7 +21,8 @@
     "discover": "Discover",
     "agenda": "Agenda",
     "settings": "Settings",
-    "map": "Map"
+    "map": "Map",
+    "places": "Places"
   },
   "browse": {
     "title": "Browse events",
@@ -35,7 +38,9 @@
     "radiusLabel": "{km} km",
     "resultCount": "{count} events",
     "empty": "No events match these filters. Try widening your search.",
-    "clearFilters": "Clear filters"
+    "clearFilters": "Clear filters",
+    "semantic": "Smart search",
+    "semanticHint": "Use AI to rank results to your query."
   },
   "agenda": {
     "title": "Your agenda",
@@ -63,7 +68,12 @@
     "clearDismissed": "Clear dismissed events",
     "clearAgenda": "Clear agenda",
     "reset": "Reset all preferences",
-    "cleared": "Done."
+    "cleared": "Done.",
+    "language": "Language",
+    "languageEn": "English",
+    "languageIt": "Italiano",
+    "cityPicker": "City",
+    "cityPickerHint": "Switches the default city for browsing, the map, and ingestion."
   },
   "deck": {
     "title": "Discovery deck",
@@ -123,5 +133,20 @@
     "recenter": "Recenter on Lugano",
     "attribution": "© OpenStreetMap contributors",
     "viewSource": "View source"
+  },
+  "cities": {
+    "lugano": "Lugano",
+    "basel": "Basel",
+    "milano": "Milano"
+  },
+  "places": {
+    "title": "Places",
+    "subtitle": "AI-generated venue cards based on public mentions — never the venue’s own posts.",
+    "aiBadge": "AI-generated",
+    "publicMentions": "Public mentions",
+    "viewMore": "View source",
+    "empty": "No places yet for this city. Try another city or ingest more data.",
+    "loading": "Loading places…",
+    "imageBy": "Image:"
   }
 }

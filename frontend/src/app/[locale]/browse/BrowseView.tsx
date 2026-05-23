@@ -11,6 +11,14 @@ import { CategoryChip } from "@/components/CategoryChip";
 import { EventCard } from "@/components/EventCard";
 import { EventActions } from "@/components/EventActions";
 import { useDismissed, usePreferences } from "@/lib/store/AppStateProvider";
+import { cityIdFromName } from "@/lib/cities";
+
+/**
+ * Debounce window for forwarding the search text to the backend re-rank seam.
+ * Avoids a request per keystroke when Smart search is on; the user can also
+ * commit instantly by pressing Enter (see the input's onKeyDown).
+ */
+const SMART_DEBOUNCE_MS = 350;
 
 type LoadState =
   | { phase: "loading" }
@@ -40,6 +48,15 @@ export function BrowseView() {
   const [text, setText] = useState("");
   const [radiusKm, setRadiusKm] = useState<number>(prefs.radiusKm);
 
+  // Smart-search routes the text query to the backend re-rank seam (LLM) by
+  // appending `?q=<text>` to /shortlist. When off, we keep the existing
+  // client-side `filterEvents` text match. PoC: component state only.
+  const [smartSearch, setSmartSearch] = useState<boolean>(true);
+
+  // The text we actually send to the backend. Debounced from `text` so we
+  // don't fetch per keystroke; Enter forces an immediate commit.
+  const [committedQuery, setCommittedQuery] = useState<string>("");
+
   // Preferences hydrate from localStorage one tick after mount; seed the
   // filter defaults from them once, without clobbering later user edits.
   const [seeded, setSeeded] = useState(false);
@@ -52,9 +69,19 @@ export function BrowseView() {
   }, [prefs.interests, prefs.radiusKm, seeded]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
+  // Resolve the user's stored city name to a known city id (or undefined for
+  // free-text / unknown). Forwarded to `/shortlist?city=` so backend scoping
+  // matches the user's pick.
+  const cityId = useMemo(() => cityIdFromName(prefs.city), [prefs.city]);
+
+  // The query we forward to the backend re-rank seam: only when Smart search
+  // is on AND the user has actually typed something. Off => undefined so the
+  // backend ranks against preferences only and the client filter takes over.
+  const backendQuery = smartSearch ? committedQuery : "";
+
   useEffect(() => {
     let active = true;
-    fetchShortlist().then((result) => {
+    fetchShortlist(cityId, backendQuery || undefined).then((result) => {
       if (!active) return;
       setState({
         phase: "ready",
@@ -65,7 +92,18 @@ export function BrowseView() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [cityId, backendQuery]);
+
+  // Debounce: when Smart search is on, push `text` into `committedQuery` after
+  // a quiet 350ms window. When off, leave committedQuery alone (the client
+  // filter handles `text` directly). Enter on the input commits immediately.
+  useEffect(() => {
+    if (!smartSearch) return;
+    const id = window.setTimeout(() => {
+      setCommittedQuery(text.trim());
+    }, SMART_DEBOUNCE_MS);
+    return () => window.clearTimeout(id);
+  }, [text, smartSearch]);
 
   const events = useMemo(
     () => (state.phase === "ready" ? state.events : []),
@@ -79,17 +117,31 @@ export function BrowseView() {
     [events, dismissed],
   );
 
+  // When Smart search is on the backend already ranked against the query, so
+  // we suppress the client-side text contains-match (which would over-filter
+  // semantic results that don't share literal tokens). All other filters
+  // (category / date / radius / dismissed) still apply.
+  const clientText = smartSearch ? "" : text;
   const filtered = useMemo(
     () =>
       filterEvents(events, {
         categories,
         datePreset,
-        text,
+        text: clientText,
         center: { lat: prefs.lat, lon: prefs.lon },
         radiusKm,
         excludeIds,
       }),
-    [events, categories, datePreset, text, radiusKm, prefs.lat, prefs.lon, excludeIds],
+    [
+      events,
+      categories,
+      datePreset,
+      clientText,
+      radiusKm,
+      prefs.lat,
+      prefs.lon,
+      excludeIds,
+    ],
   );
 
   const toggleCategory = (category: EventCategory) => {
@@ -139,10 +191,58 @@ export function BrowseView() {
         className="mb-6 flex flex-col gap-5 rounded-card border border-border bg-surface p-5 shadow-elevation-1"
       >
         {/* Search */}
-        <div>
-          <label htmlFor="browse-search" className="sr-only">
-            {t("browse.search")}
-          </label>
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-3">
+            <label htmlFor="browse-search" className="sr-only">
+              {t("browse.search")}
+            </label>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={smartSearch}
+              onClick={() => {
+                setSmartSearch((on) => {
+                  // Turning OFF: clear any committed backend query so the next
+                  // fetch goes back to preference-only ranking and the client
+                  // filter takes over. Turning ON: commit the current text
+                  // immediately (no 350ms wait on the explicit toggle).
+                  if (on) {
+                    setCommittedQuery("");
+                  } else {
+                    setCommittedQuery(text.trim());
+                  }
+                  return !on;
+                });
+              }}
+              className="ml-auto inline-flex items-center gap-2 rounded-pill border-2 border-border bg-surface-2 px-3 py-1.5 text-xs font-bold text-text transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+              style={
+                smartSearch
+                  ? { borderColor: "var(--accent)", color: "var(--accent)" }
+                  : undefined
+              }
+              title={t("browse.semanticHint")}
+            >
+              <span
+                aria-hidden="true"
+                className="grid h-4 w-7 place-items-start rounded-pill p-0.5 transition-colors"
+                style={{
+                  backgroundColor: smartSearch
+                    ? "var(--accent)"
+                    : "var(--border)",
+                }}
+              >
+                <span
+                  className="block h-3 w-3 rounded-pill bg-surface transition-transform"
+                  style={{
+                    transform: smartSearch
+                      ? "translateX(12px)"
+                      : "translateX(0)",
+                  }}
+                />
+              </span>
+              {t("browse.semantic")}
+            </button>
+          </div>
           <div className="relative">
             <svg
               aria-hidden="true"
@@ -164,10 +264,21 @@ export function BrowseView() {
               type="search"
               value={text}
               onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                // Enter commits the current text to the backend right away,
+                // bypassing the 350ms debounce window.
+                if (e.key === "Enter" && smartSearch) {
+                  e.preventDefault();
+                  setCommittedQuery(text.trim());
+                }
+              }}
               placeholder={t("browse.search")}
               className="w-full rounded-pill border-2 border-border bg-surface-2 py-2.5 pl-11 pr-4 text-sm text-text placeholder:text-muted focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             />
           </div>
+          {smartSearch && (
+            <p className="text-xs text-muted">{t("browse.semanticHint")}</p>
+          )}
         </div>
 
         {/* Categories (multi-select toggles) */}

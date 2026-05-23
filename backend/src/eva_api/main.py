@@ -10,7 +10,7 @@ from eva_api.observability import (
     configure_logging,
     init_sentry,
 )
-from eva_api.routers import health, shortlist
+from eva_api.routers import health, places, shortlist
 from eva_api.settings import get_settings
 
 
@@ -40,6 +40,7 @@ def create_app() -> FastAPI:
 
     app.include_router(health.router)
     app.include_router(shortlist.router)
+    app.include_router(places.router)
     return app
 
 

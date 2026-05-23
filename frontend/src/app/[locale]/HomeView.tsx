@@ -55,6 +55,24 @@ export function HomeView() {
           </span>
           <span className="font-display text-xl font-bold">{t("home.discoverCta")}</span>
         </Link>
+
+        <Link
+          href={`/${locale}/places`}
+          className="group sm:col-span-2 flex flex-col gap-2 rounded-card border border-border bg-surface p-6 shadow-elevation-1 transition-transform hover:-translate-y-1"
+        >
+          <span
+            className="grid h-12 w-12 place-items-center rounded-pill"
+            style={{ backgroundColor: "var(--surface-2)", color: "var(--accent)" }}
+            aria-hidden="true"
+          >
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 1 1 18 0Z" />
+              <circle cx="12" cy="10" r="3" />
+            </svg>
+          </span>
+          <span className="font-display text-xl font-bold">{t("home.placesCta")}</span>
+          <span className="text-sm text-muted">{t("home.placesCtaHint")}</span>
+        </Link>
       </div>
 
       <Link

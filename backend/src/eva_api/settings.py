@@ -112,6 +112,20 @@ class Settings(BaseSettings):
     default_longitude: float = 8.9511
     default_radius_km: int = 25
 
+    # --- Multi-city ---
+    # Default city id used by ingest/shortlist when not overridden. Presets in
+    # ``eva_api/data/cities.py`` (mirrored in ``frontend/src/lib/cities.ts``).
+    default_city: str = "lugano"
+
+    # --- Free image APIs for AI place cards (Wikimedia is keyless) ---
+    # Wikimedia Commons requires a descriptive User-Agent per its usage policy.
+    wikimedia_user_agent: str = "eva-poc/0.1 (lugano event aggregator)"
+    # Optional Unsplash fallback. Leave blank to disable.
+    unsplash_access_key: str | None = None
+
+    # --- Semantic re-rank (LLM via ai-hub) ---
+    semantic_rerank_enabled: bool = True
+
     @property
     def supabase_enabled(self) -> bool:
         """True when both Supabase credentials are set, so the persistence store can be

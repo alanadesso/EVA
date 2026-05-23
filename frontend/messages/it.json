@@ -1,0 +1,153 @@
+{
+  "__translated_by__": "aihub",
+  "app": {
+    "name": "EVA",
+    "tagline": "Eventi di Lugano, filtrati secondo i tuoi gusti."
+  },
+  "home": {
+    "kicker": "Come un locale",
+    "heading": "Scopri cosa c'è stasera a Lugano.",
+    "body": "EVA aggrega eventi reali da tutta la città, li classifica secondo i tuoi gusti e ti permette di creare un'agenda personale — swipe dopo swipe.",
+    "ctaDeck": "Apri il mazzo di scoperta",
+    "disclaimer": "Ogni evento rimanda alla sua fonte reale. Non inventiamo mai eventi.",
+    "browseCta": "Sfoglia tutti gli eventi",
+    "discoverCta": "Scopri scorrendo",
+    "agendaCount": "{count} salvati",
+    "placesCta": "Vedi i luoghi",
+    "placesCtaHint": "Schede dei luoghi generate dall'IA da menzioni pubbliche."
+  },
+  "nav": {
+    "home": "Home",
+    "browse": "Sfoglia",
+    "discover": "Scopri",
+    "agenda": "Agenda",
+    "settings": "Impostazioni",
+    "map": "Mappa",
+    "places": "Luoghi"
+  },
+  "browse": {
+    "title": "Sfoglia eventi",
+    "subtitle": "Filtra l'intero indice di Lugano per categoria, data e distanza.",
+    "search": "Cerca eventi o luoghi",
+    "filterCategory": "Categoria",
+    "filterDate": "Quando",
+    "filterRadius": "Distanza",
+    "dateAnytime": "In qualsiasi momento",
+    "dateToday": "Oggi",
+    "dateWeekend": "Questo weekend",
+    "dateWeek": "Prossimi 7 giorni",
+    "radiusLabel": "{km} km",
+    "resultCount": "{count} eventi",
+    "empty": "Nessun evento corrisponde a questi filtri. Prova ad ampliare la ricerca.",
+    "clearFilters": "Cancella filtri",
+    "semantic": "Ricerca intelligente",
+    "semanticHint": "Usa l'IA per classificare i risultati in base alla tua query."
+  },
+  "agenda": {
+    "title": "La tua agenda",
+    "subtitle": "Gli eventi che hai salvato, ordinati per ora di inizio.",
+    "empty": "La tua agenda è vuota. Aggiungi eventi da Browse o dal mazzo di scoperta.",
+    "remove": "Rimuovi",
+    "conflict": "Si sovrappone a un altro evento",
+    "addedOn": "Aggiunto {date}",
+    "export": "Esporta .ics",
+    "exportAll": "Aggiungi tutti al calendario (.ics)",
+    "exportEvent": "Aggiungi al calendario"
+  },
+  "settings": {
+    "title": "Impostazioni",
+    "interests": "I tuoi interessi",
+    "interestsHint": "Scegli le categorie che ti interessano. Le usiamo per ordinare la tua lista ristretta.",
+    "theme": "Aspetto",
+    "themeLight": "Chiaro",
+    "themeDark": "Scuro",
+    "themeSystem": "Sistema",
+    "location": "Posizione",
+    "city": "Città",
+    "radius": "Raggio di ricerca",
+    "data": "I tuoi dati",
+    "clearDismissed": "Cancella eventi scartati",
+    "clearAgenda": "Cancella agenda",
+    "reset": "Ripristina tutte le preferenze",
+    "cleared": "Fatto.",
+    "language": "Lingua",
+    "languageEn": "English",
+    "languageIt": "Italiano",
+    "cityPicker": "Città",
+    "cityPickerHint": "Cambia la città predefinita per la navigazione, la mappa e l'ingestione."
+  },
+  "deck": {
+    "title": "Mazzo di scoperta",
+    "subtitle": "Scorri a destra per aggiungere, a sinistra per chiudere.",
+    "loading": "Stiamo trovando eventi per te…",
+    "empty": "Hai già visto tutto. Non ci sono altri eventi nella tua lista per ora.",
+    "errorTitle": "Impossibile raggiungere l'indice live",
+    "errorBody": "Mostriamo eventi di esempio così puoi comunque esplorare."
+  },
+  "card": {
+    "venuePrefix": "a",
+    "sourceLabel": "Fonte",
+    "viewSource": "Visualizza su {source}",
+    "aiImageLabel": "Immagine generata dall'IA",
+    "aiImageTooltip": "Quest'opera è stata generata dai dettagli reali dell'evento. È solo a scopo illustrativo.",
+    "noImageAlt": "Nessuna immagine dell'evento disponibile"
+  },
+  "status": {
+    "scheduled": "Programmato",
+    "cancelled": "Annullato",
+    "sold_out": "Esaurito",
+    "postponed": "Posticipato"
+  },
+  "category": {
+    "music": "Musica",
+    "theatre": "Teatro",
+    "nightlife": "Vita notturna",
+    "food_wine": "Cibo & Vino",
+    "sports": "Sport",
+    "art": "Arte",
+    "family": "Famiglia",
+    "civic": "Civico",
+    "festivals": "Festival",
+    "community": "Comunità",
+    "conferences": "Conferenze"
+  },
+  "actions": {
+    "add": "Aggiungi all'agenda",
+    "added": "Aggiunto",
+    "hide": "Nascondi",
+    "remove": "Rimuovi",
+    "dismiss": "Ignora",
+    "undo": "Annulla",
+    "undoLast": "Annulla l'ultimo scorrimento"
+  },
+  "a11y": {
+    "addedToast": "Aggiunto \"{title}\" alla tua agenda.",
+    "dismissedToast": "Rimosso \"{title}\".",
+    "deckProgress": "{remaining} di {total} eventi rimanenti"
+  },
+  "map": {
+    "title": "Mappa",
+    "subtitle": "Eventi salvati e nelle vicinanze, visualizzati sulla mappa.",
+    "loading": "Caricamento mappa…",
+    "empty": "Nessun evento con una posizione da mostrare ancora.",
+    "missingCoords": "{count} evento(i) senza una posizione non sono mostrati.",
+    "recenter": "Ricentra su Lugano",
+    "attribution": "© OpenStreetMap contributors",
+    "viewSource": "Visualizza sorgente"
+  },
+  "cities": {
+    "lugano": "Lugano",
+    "basel": "Basilea",
+    "milano": "Milano"
+  },
+  "places": {
+    "title": "Luoghi",
+    "subtitle": "Schede dei luoghi generate dall'IA basate su menzioni pubbliche — mai i post del luogo stesso.",
+    "aiBadge": "Generato dall'IA",
+    "publicMentions": "Menzioni pubbliche",
+    "viewMore": "Visualizza fonte",
+    "empty": "Nessun luogo ancora per questa città. Prova un'altra città o importa più dati.",
+    "loading": "Caricamento luoghi…",
+    "imageBy": "Immagine:"
+  }
+}

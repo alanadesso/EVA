@@ -1,13 +1,14 @@
 """On-demand ingest pass: populate the store the app serves from.
 
 The app does NOT call source adapters per request — it serves events recently INGESTED
-into the store (CLAUDE.md pipeline: aggregate -> store -> serve). This script is that
-ingest step: it gathers a SMALL, capped set of events (a few per source) PLUS the
-cold-start seed as dummy data, and upserts them into the configured store's ``events``
-table. The backend is chosen by ``STORE_BACKEND`` (SQLite by default — zero setup —, or
-Postgres / Supabase).
+into the store (CLAUDE.md pipeline: aggregate -> dedupe -> store -> serve). This script is
+that ingest step: it gathers a SMALL, capped set of events (a few per source) PLUS the
+cold-start seed as dummy data, dedupes the union into canonical records, and upserts them
+into the configured store's ``events`` table. The backend is chosen by ``STORE_BACKEND``
+(SQLite by default — zero setup —, or Postgres / Supabase).
 
-    uv run python scripts/ingest.py                   # ~5 per live source + seed dummy data
+    uv run python scripts/ingest.py                   # all 3 cities, ~5 per live source + seed
+    uv run python scripts/ingest.py --city basel      # ingest one city only
     uv run python scripts/ingest.py --per-source 3    # cap live sources tighter
     uv run python scripts/ingest.py --dummy-only      # seed only (no live source calls)
 
@@ -15,6 +16,11 @@ It is intentionally SMALL: a few results per source so the store stays lean and 
 *prefilter, then aggregate* principle). It is idempotent — re-running upserts on the event
 ``id`` rather than duplicating. The store's schema is created on demand (SQLite/Postgres),
 so a fresh DB just works.
+
+Multi-city (CLAUDE.md "prefilter by geography"): with ``--city`` we ingest that single
+city's geo. Without it, we sequentially aggregate for every preset city in
+``eva_api.data.cities.CITIES`` so a single run populates Lugano + Basel + Milano. Each city
+overrides the geo prefilter for the duration of its ``aggregate()`` call.
 
 CRON: this is the entrypoint a scheduled job will call later to keep the store fresh (NOT
 wired to a scheduler yet). Safe to run with no store configured (STORE_BACKEND=none, or a
@@ -28,7 +34,9 @@ import argparse
 import asyncio
 
 from eva_api.adapters.registry import aggregate
+from eva_api.data.cities import CITIES, City, get_city
 from eva_api.data.seed import seed_events
+from eva_api.dedup import dedupe
 from eva_api.models import Event
 from eva_api.settings import Settings
 from eva_api.store import StoreError, get_event_store
@@ -53,21 +61,48 @@ def _cap_per_source(events: list[Event], per_source: int) -> list[Event]:
     return capped
 
 
-async def _gather_events(settings: Settings, *, per_source: int, dummy_only: bool) -> list[Event]:
-    """Gather the SMALL set to ingest: capped live events (unless dummy-only) + seed dummy."""
+def _settings_for_city(settings: Settings, city: City) -> Settings:
+    """Return a copy of ``settings`` with the geo prefilter scoped to ``city``."""
+    return settings.model_copy(
+        update={
+            "default_latitude": city.latitude,
+            "default_longitude": city.longitude,
+            "default_radius_km": city.radius_km,
+            "default_city": city.id,
+        }
+    )
+
+
+async def _aggregate_for_city(settings: Settings, city: City, *, per_source: int) -> list[Event]:
+    """Aggregate live events for a single city, capped per source. Never raises."""
+    city_settings = _settings_for_city(settings, city)
+    try:
+        live = await aggregate(city_settings)
+    except Exception as exc:  # noqa: BLE001 — never abort ingest on a source failure.
+        print(f"  [{city.id}] WARNING: live aggregation failed ({exc}).")
+        return []
+    capped = _cap_per_source([e for e in live if e.is_active], per_source)
+    print(f"  [{city.id}] Live: {len(capped)} event(s) (capped at {per_source}/source).")
+    return capped
+
+
+async def _gather_events(
+    settings: Settings,
+    *,
+    per_source: int,
+    dummy_only: bool,
+    cities: list[City],
+) -> list[Event]:
+    """Gather the SMALL set to ingest: capped live events per city + seed dummy.
+
+    The seed already spans all launch cities (see ``data/seed.py``), so it's added once.
+    """
     events: list[Event] = []
     if not dummy_only:
-        try:
-            live = await aggregate(settings)
-        except Exception as exc:  # noqa: BLE001 — never abort ingest on a source failure.
-            print(f"  WARNING: live aggregation failed ({exc}); using seed dummy data only.")
-            live = []
-        capped = _cap_per_source([e for e in live if e.is_active], per_source)
-        if capped:
-            print(f"  Live: {len(capped)} event(s) (capped at {per_source}/source).")
-        else:
+        for city in cities:
+            events.extend(await _aggregate_for_city(settings, city, per_source=per_source))
+        if not events:
             print("  Live: 0 event(s) (no source configured or no active coverage).")
-        events.extend(capped)
 
     seed = seed_events()
     print(f"  Seed (dummy): {len(seed)} event(s).")
@@ -75,10 +110,26 @@ async def _gather_events(settings: Settings, *, per_source: int, dummy_only: boo
     return events
 
 
-async def _run(*, per_source: int, dummy_only: bool) -> int:
-    settings = Settings()
+def _resolve_cities(city_arg: str | None) -> list[City]:
+    """Resolve --city into the list to ingest. Missing -> all preset cities."""
+    if city_arg is None:
+        return list(CITIES.values())
+    city = get_city(city_arg)
+    if city is None:
+        known = ", ".join(sorted(CITIES.keys()))
+        raise SystemExit(f"Unknown --city '{city_arg}'. Known cities: {known}.")
+    return [city]
 
-    print(f"EVA ingest pass (populate the served store — STORE_BACKEND={settings.store_backend})")
+
+async def _run(*, per_source: int, dummy_only: bool, city_arg: str | None) -> int:
+    settings = Settings()
+    cities = _resolve_cities(city_arg)
+
+    label = ", ".join(c.id for c in cities)
+    print(
+        f"EVA ingest pass (populate the served store — STORE_BACKEND={settings.store_backend}, "
+        f"cities={label})"
+    )
     store = get_event_store(settings)
     if store is None:
         print(
@@ -94,7 +145,15 @@ async def _run(*, per_source: int, dummy_only: bool) -> int:
         return 0
 
     print("-" * 72)
-    events = await _gather_events(settings, per_source=per_source, dummy_only=dummy_only)
+    events = await _gather_events(
+        settings, per_source=per_source, dummy_only=dummy_only, cities=cities
+    )
+
+    # Dedupe the union (live + seed) BEFORE writing so the store keeps canonical records.
+    before = len(events)
+    events = dedupe(events)
+    if before != len(events):
+        print(f"  Dedup: {before} -> {len(events)} canonical event(s).")
 
     try:
         # Create the table on demand so a fresh SQLite/Postgres DB just works. The Supabase
@@ -114,7 +173,7 @@ async def _run(*, per_source: int, dummy_only: bool) -> int:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="On-demand ingest into the Supabase store.")
+    parser = argparse.ArgumentParser(description="On-demand ingest into the configured store.")
     parser.add_argument(
         "--per-source",
         type=int,
@@ -126,7 +185,18 @@ if __name__ == "__main__":
         action="store_true",
         help="Ingest only the cold-start seed (no live source calls).",
     )
+    parser.add_argument(
+        "--city",
+        type=str,
+        default=None,
+        help=(
+            "Optional city id to ingest. Defaults to ALL preset cities "
+            f"({', '.join(sorted(CITIES.keys()))})."
+        ),
+    )
     args = parser.parse_args()
     raise SystemExit(
-        asyncio.run(_run(per_source=args.per_source, dummy_only=args.dummy_only))
+        asyncio.run(
+            _run(per_source=args.per_source, dummy_only=args.dummy_only, city_arg=args.city)
+        )
     )

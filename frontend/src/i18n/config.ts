@@ -12,7 +12,7 @@
  * `generateStaticParams`.
  */
 
-export const locales = ["en"] as const;
+export const locales = ["en", "it"] as const;
 
 export type Locale = (typeof locales)[number];
 

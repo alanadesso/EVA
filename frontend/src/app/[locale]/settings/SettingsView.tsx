@@ -10,6 +10,7 @@
  */
 
 import { useCallback, useEffect, useId, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { useI18n } from "@/i18n/I18nProvider";
 import {
   useAgenda,
@@ -19,6 +20,8 @@ import {
 } from "@/lib/store/AppStateProvider";
 import { EVENT_CATEGORIES, type EventCategory } from "@/lib/types";
 import { CategoryChip } from "@/components/CategoryChip";
+import { CITIES, cityIdFromName, type CityPreset } from "@/lib/cities";
+import { locales, type Locale } from "@/i18n/config";
 
 const RADIUS_MIN = 1;
 const RADIUS_MAX = 100;
@@ -35,7 +38,9 @@ const THEME_OPTIONS: { value: ThemeMode; labelKey: string }[] = [
 ];
 
 export function SettingsView() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const router = useRouter();
+  const pathname = usePathname();
   const { prefs, setInterests, setTheme, setLocation, reset } = usePreferences();
   const agenda = useAgenda();
   const dismissed = useDismissed();
@@ -65,17 +70,19 @@ export function SettingsView() {
   );
 
   // --- Location ------------------------------------------------------------
-  // City + radius are edited here; lat/lon are preserved from current prefs.
+  // City is now chosen from a fixed preset list (CITIES). Selecting a city
+  // snaps lat/lon and the default radius to that preset, so the rest of the
+  // app (map centre, /shortlist?city=, ingestion) lines up.
   const onCity = useCallback(
-    (city: string) => {
+    (city: CityPreset) => {
       setLocation({
-        city,
-        lat: prefs.lat,
-        lon: prefs.lon,
-        radiusKm: prefs.radiusKm,
+        city: city.name,
+        lat: city.latitude,
+        lon: city.longitude,
+        radiusKm: city.radiusKm,
       });
     },
-    [prefs.lat, prefs.lon, prefs.radiusKm, setLocation],
+    [setLocation],
   );
   const onRadius = useCallback(
     (radiusKm: number) => {
@@ -89,6 +96,21 @@ export function SettingsView() {
     },
     [prefs.city, prefs.lat, prefs.lon, setLocation],
   );
+
+  // --- Language ------------------------------------------------------------
+  // Switching locale = client-side navigation to the same path under the new
+  // [locale] segment. No reload — both locale subtrees are statically
+  // generated via `generateStaticParams`, so the router push swaps catalogs.
+  const onLocale = useCallback(
+    (next: Locale) => {
+      if (next === locale) return;
+      const swapped = pathname.replace(/^\/(en|it)(?=\/|$)/, `/${next}`);
+      router.push(swapped);
+    },
+    [locale, pathname, router],
+  );
+
+  const activeCityId = cityIdFromName(prefs.city);
 
   // --- Data controls -------------------------------------------------------
   const clearDismissed = useCallback(() => {
@@ -119,7 +141,6 @@ export function SettingsView() {
     flash();
   }, [reset, flash, t]);
 
-  const cityFieldId = useId();
   const radiusFieldId = useId();
 
   return (
@@ -181,20 +202,70 @@ export function SettingsView() {
         </div>
       </Section>
 
+      {/* Language ------------------------------------------------------- */}
+      <Section title={t("settings.language")}>
+        <div
+          role="radiogroup"
+          aria-label={t("settings.language")}
+          className="inline-flex rounded-pill border border-border bg-surface p-1"
+        >
+          {locales.map((code) => {
+            const active = locale === code;
+            const labelKey =
+              code === "it" ? "settings.languageIt" : "settings.languageEn";
+            return (
+              <button
+                key={code}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => onLocale(code)}
+                className={`rounded-pill px-4 py-2 text-sm font-semibold outline-none ring-accent transition-colors focus-visible:ring-2 ${
+                  active ? "text-accent-foreground" : "text-muted hover:text-text"
+                }`}
+                style={active ? { backgroundColor: "var(--accent)" } : undefined}
+              >
+                {t(labelKey)}
+              </button>
+            );
+          })}
+        </div>
+      </Section>
+
       {/* Location ------------------------------------------------------- */}
-      <Section title={t("settings.location")}>
+      <Section
+        title={t("settings.location")}
+        hint={t("settings.cityPickerHint")}
+      >
         <div className="flex flex-col gap-5">
           <div className="flex flex-col gap-2">
-            <label htmlFor={cityFieldId} className="text-sm font-semibold text-text">
-              {t("settings.city")}
-            </label>
-            <input
-              id={cityFieldId}
-              type="text"
-              value={prefs.city}
-              onChange={(e) => onCity(e.target.value)}
-              className="w-full rounded-card border border-border bg-surface px-4 py-3 text-base text-text outline-none ring-accent placeholder:text-muted focus-visible:ring-2"
-            />
+            <span className="text-sm font-semibold text-text">
+              {t("settings.cityPicker")}
+            </span>
+            <div
+              role="radiogroup"
+              aria-label={t("settings.cityPicker")}
+              className="inline-flex flex-wrap gap-1 rounded-pill border border-border bg-surface p-1"
+            >
+              {CITIES.map((city) => {
+                const active = activeCityId === city.id;
+                return (
+                  <button
+                    key={city.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => onCity(city)}
+                    className={`rounded-pill px-4 py-2 text-sm font-semibold outline-none ring-accent transition-colors focus-visible:ring-2 ${
+                      active ? "text-accent-foreground" : "text-muted hover:text-text"
+                    }`}
+                    style={active ? { backgroundColor: "var(--accent)" } : undefined}
+                  >
+                    {t(`cities.${city.id}`)}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div className="flex flex-col gap-2">
