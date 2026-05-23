@@ -1,4 +1,4 @@
-"""Deterministic, content-based event ranking.
+"""Deterministic, content-based event ranking + optional semantic LLM re-rank seam.
 
 CLAUDE.md: "start with content-based ranking (categories + venue + organizer history)";
 "keep per-query LLM cost low: use cheap models ... reserve any generative step". So the
@@ -14,16 +14,23 @@ Scoring signals (higher is better):
   coordinates, closer events score higher (great-circle / haversine distance).
 
 A stable sort by descending score preserves input order for ties, keeping output
-deterministic. The optional LLM re-rank seam below is intentionally OFF by default.
+deterministic. The optional LLM re-rank seam (:func:`semantic_rerank`) below is opt-in and
+defensive: any LLM/parse failure returns the input order unchanged.
 """
 
 from __future__ import annotations
 
+import json
+import logging
 import math
+from collections.abc import Callable
 from datetime import UTC, datetime
+from uuid import UUID
 
 from eva_api.models.event import Event
 from eva_api.models.query import EventQuery
+
+logger = logging.getLogger(__name__)
 
 # Weights. Category is the strongest content signal; time and distance refine within it.
 _CATEGORY_MATCH_BONUS = 100.0
@@ -109,3 +116,120 @@ def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     d_lambda = math.radians(lon2 - lon1)
     a = math.sin(d_phi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(d_lambda / 2) ** 2
     return 2 * _EARTH_RADIUS_KM * math.asin(math.sqrt(a))
+
+
+# --- Semantic LLM re-rank seam -----------------------------------------------------
+# CLAUDE.md: AI may narrow + rank but NEVER invent. We never pass events through the
+# LLM as facts — only their ids — and we ONLY use the ids the LLM returns to reorder
+# the events we already have. Unknown ids are dropped, missing ids fall through in
+# their original order. On parse/LLM failure we return events untouched.
+
+_RERANK_PROMPT = """You are a search re-ranker. Given a user query and a list of candidate \
+events, return ONLY a JSON array of event ids in best-to-worst order for the query.
+
+User query: {query}
+
+Candidates (JSON):
+{candidates}
+
+Rules:
+- Output ONLY a JSON array of event id strings. No prose, no keys, no objects.
+- Use ONLY ids from the candidates list — do not invent or rename ids.
+- Include every id exactly once.
+"""
+
+
+def semantic_rerank(
+    events: list[Event],
+    query_text: str,
+    *,
+    top_n: int = 30,
+    llm_chat: Callable[[str], str] | None = None,
+) -> list[Event]:
+    """Re-rank the top-N of ``events`` against ``query_text`` via the AI Hub LLM.
+
+    The caller is responsible for first applying the deterministic content rank
+    (``rank_events``); ``semantic_rerank`` only nudges the top of the list. The LLM
+    receives a compact JSON view of each candidate (id + title + category + venue + ISO
+    start) — it never sees source URLs, and any id it returns that we didn't pass in is
+    discarded. On *any* failure (config error, network, JSON parse) the input list is
+    returned unchanged so the endpoint never breaks (CLAUDE.md: graceful degradation).
+    """
+    if not events or not query_text or not query_text.strip():
+        return events
+
+    if llm_chat is None:
+        # Lazy import keeps the unit tests fast (no aihub side-effects at module import).
+        from eva_api.aihub import chat as _default_chat
+
+        llm_chat = _default_chat
+
+    head = events[:top_n]
+    tail = events[top_n:]
+
+    candidates = [
+        {
+            "id": str(event.id),
+            "title": event.title,
+            "category": event.category.value,
+            "venue": event.venue.name,
+            "when_iso": event.starts_at.isoformat(),
+        }
+        for event in head
+    ]
+    prompt = _RERANK_PROMPT.format(
+        query=query_text.strip(), candidates=json.dumps(candidates, ensure_ascii=False)
+    )
+
+    try:
+        raw = llm_chat(prompt)
+        ordered_ids = _extract_id_list(raw)
+    except Exception as exc:  # noqa: BLE001 — re-rank must NEVER break the endpoint.
+        logger.info("semantic_rerank: skipped (%s)", exc)
+        return events
+
+    if not ordered_ids:
+        return events
+
+    by_id: dict[UUID, Event] = {event.id: event for event in head}
+    seen: set[UUID] = set()
+    reordered: list[Event] = []
+    for raw_id in ordered_ids:
+        try:
+            uid = UUID(str(raw_id))
+        except (TypeError, ValueError):
+            continue
+        event = by_id.get(uid)
+        if event is None or uid in seen:
+            continue
+        seen.add(uid)
+        reordered.append(event)
+
+    # Anything the LLM omitted keeps its original (content-ranked) position relative to
+    # the reordered head, then the untouched tail follows.
+    for event in head:
+        if event.id not in seen:
+            reordered.append(event)
+
+    return reordered + tail
+
+
+def _extract_id_list(raw: str) -> list[str]:
+    """Best-effort extract a JSON list of strings from an LLM response.
+
+    Tolerant of fenced code blocks and stray prose: we look for the first '[' and the
+    last ']' and parse what's between. Anything that isn't a list-of-strings returns ``[]``.
+    """
+    text = raw.strip()
+    if text.startswith("```"):
+        text = text.strip("`")
+        if text.lower().startswith("json"):
+            text = text[len("json") :]
+    start = text.find("[")
+    end = text.rfind("]")
+    if start == -1 or end == -1 or end <= start:
+        return []
+    parsed = json.loads(text[start : end + 1])
+    if not isinstance(parsed, list):
+        return []
+    return [str(item) for item in parsed if isinstance(item, (str, int))]

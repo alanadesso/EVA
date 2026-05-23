@@ -10,7 +10,9 @@ given integration is wired up (``extra="ignore"`` so unknown keys don't fail val
 from __future__ import annotations
 
 from functools import lru_cache
+from typing import Literal
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -45,9 +47,43 @@ class Settings(BaseSettings):
     bandsintown_app_id: str | None = None
     songkick_api_key: str | None = None
     predicthq_token: str | None = None
+    # Eventbrite is organization-scoped (authorized-only — the legacy public event search
+    # was deprecated in 2020). Both values must be set to activate the adapter.
+    eventbrite_oauth_token: str | None = None
+    eventbrite_organization_id: str | None = None
+
+    # --- Persistence: which backend serves the event index ---------------------------
+    # The app serves events recently INGESTED into this store (scripts/ingest.py), not
+    # live source calls per request. `store_backend` selects the backend:
+    #   "sqlite"   — zero-setup open-source default; a local file (`sqlite_path`).
+    #   "postgres" — open-source Postgres (e.g. the docker-compose postgis service) via
+    #                `database_url`; disabled (None) when `database_url` is unset.
+    #   "supabase" — the hosted Supabase path; disabled when SUPABASE_* are unset.
+    #   "none"     — no store; /shortlist falls back to the live/seed path.
+    # When the selected store is unavailable the layer is disabled and /shortlist degrades
+    # gracefully to live/seed.
+    store_backend: Literal["sqlite", "postgres", "supabase", "none"] = "sqlite"
+
+    # SQLite file path (relative to the backend CWD), used when store_backend="sqlite".
+    sqlite_path: str = "eva.db"
+
+    # Postgres connection URL, used when store_backend="postgres" (e.g.
+    # postgresql+psycopg://user:pass@localhost:5432/eva). None disables the postgres store.
+    database_url: str | None = None
+
+    # --- Persistence: Supabase (an optional hosted store, kept for later) -------------
+    # Active only when store_backend="supabase". `supabase_key` may be the service-role
+    # key (for the ingest writer) or the anon key for the read path; the PoC accepts
+    # either. Events table SQL: backend/supabase/schema.sql.
+    supabase_url: str | None = None
+    supabase_key: str | None = None
 
     # --- Venue registry / geocoding ---
+    # `google_maps_api_key` is the production/billed key; `google_maps_demo_key` is an
+    # optional throwaway/demo key (handy for local development without billing exposure).
+    # Consumers should read the unified `google_maps_key` property so either source works.
     google_maps_api_key: str | None = None
+    google_maps_demo_key: str | None = None
 
     # --- Research: Reddit (official API, registered app — never feed scraping) ---
     reddit_client_id: str | None = None
@@ -85,11 +121,74 @@ class Settings(BaseSettings):
     default_longitude: float = 8.9511
     default_radius_km: int = 25
 
+    # --- Multi-city ---
+    # Default city id used by ingest/shortlist when not overridden. Presets in
+    # ``eva_api/data/cities.py`` (mirrored in ``frontend/src/lib/cities.ts``).
+    default_city: str = "lugano"
+
+    # --- Free image APIs for AI place cards (Wikimedia is keyless) ---
+    # Wikimedia Commons requires a descriptive User-Agent per its usage policy.
+    wikimedia_user_agent: str = "eva-poc/0.1 (lugano event aggregator)"
+    # Optional Unsplash fallback. Leave blank to disable.
+    unsplash_access_key: str | None = None
+
+    # --- Semantic re-rank (LLM via ai-hub) ---
+    semantic_rerank_enabled: bool = True
+
+    # Sanitise optional credentials: a `.env` line like `EVENTFROG_API_KEY= ` (trailing
+    # space from a copy-paste) otherwise resolves to a truthy " ", slips past the
+    # `if settings.eventfrog_api_key:` adapter guard, and breaks the Bearer header with
+    # a cryptic 401. Strip whitespace and treat blank as unset.
+    @field_validator(
+        "aihub_api_key",
+        "ticketmaster_consumer_key",
+        "ticketmaster_consumer_secret",
+        "ticketmaster_api_key",
+        "eventfrog_api_key",
+        "bandsintown_app_id",
+        "songkick_api_key",
+        "predicthq_token",
+        "eventbrite_oauth_token",
+        "eventbrite_organization_id",
+        "database_url",
+        "supabase_url",
+        "supabase_key",
+        "google_maps_api_key",
+        "google_maps_demo_key",
+        "reddit_client_id",
+        "reddit_client_secret",
+        "reddit_user_agent",
+        "tavily_api_key",
+        "apify_default_key",
+        "sentry_dsn",
+        "posthog_api_key",
+        "unsplash_access_key",
+        mode="before",
+    )
+    @classmethod
+    def _blank_optional_to_none(cls, value: object) -> object:
+        if isinstance(value, str):
+            stripped = value.strip()
+            return stripped or None
+        return value
+
+    @property
+    def supabase_enabled(self) -> bool:
+        """True when both Supabase credentials are set, so the persistence store can be
+        used. When False, callers must degrade gracefully to the live/seed path."""
+        return bool(self.supabase_url and self.supabase_key)
+
     @property
     def ticketmaster_key(self) -> str | None:
         """The value to send as the Discovery ``apikey`` — the Consumer Key, preferred,
         falling back to the legacy ``TICKETMASTER_API_KEY`` if that's all that's set."""
         return self.ticketmaster_consumer_key or self.ticketmaster_api_key
+
+    @property
+    def google_maps_key(self) -> str | None:
+        """The Google Maps key to use at runtime — production key preferred, demo key as
+        fallback. Returns ``None`` only when neither is set."""
+        return self.google_maps_api_key or self.google_maps_demo_key
 
 
 @lru_cache

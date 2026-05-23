@@ -1,11 +1,9 @@
 """Adapter registry + the aggregation fan-out.
 
 Picks which source adapters are active given current settings, then fans out across them
-concurrently and flattens the results into a single list of canonical events.
-
-TODO(dedup): the same event can arrive from multiple sources; a later step must collapse
-these into one canonical record (blocking + fuzzy match on title/venue/date, canonical
-venue key = Google Places ``place_id``). For now we return the raw union.
+concurrently and collapses the union into canonical records via :func:`eva_api.dedup.dedupe`
+so the same real event surfaced by multiple sources becomes ONE record with all its
+sources merged (CLAUDE.md: one canonical event, every source-link preserved).
 """
 
 from __future__ import annotations
@@ -15,11 +13,13 @@ import logging
 
 from eva_api.adapters.bandsintown import BandsintownAdapter
 from eva_api.adapters.base import SourceAdapter
+from eva_api.adapters.eventbrite import EventbriteAdapter
 from eva_api.adapters.eventfrog import EventfrogAdapter
 from eva_api.adapters.predicthq import PredictHQAdapter
 from eva_api.adapters.research_adapter import ResearchAdapter
 from eva_api.adapters.songkick import SongkickAdapter
 from eva_api.adapters.ticketmaster import TicketmasterAdapter
+from eva_api.dedup import dedupe
 from eva_api.models import Event
 from eva_api.settings import Settings
 
@@ -35,6 +35,14 @@ def active_adapters(settings: Settings) -> list[SourceAdapter]:
         adapters.append(PredictHQAdapter(settings.predicthq_token))
     if settings.eventfrog_api_key:
         adapters.append(EventfrogAdapter(settings.eventfrog_api_key))
+    # Eventbrite needs BOTH an OAuth token and a target organization id (org-scoped API).
+    if settings.eventbrite_oauth_token and settings.eventbrite_organization_id:
+        adapters.append(
+            EventbriteAdapter(
+                oauth_token=settings.eventbrite_oauth_token,
+                organization_id=settings.eventbrite_organization_id,
+            )
+        )
     if settings.songkick_api_key:
         adapters.append(SongkickAdapter(settings.songkick_api_key))
     # Bandsintown is artist-scoped (no city-wide geo endpoint): its geo fetch() is a no-op,
@@ -74,5 +82,12 @@ async def aggregate(settings: Settings, *, window_days: int = 60) -> list[Event]
 
     results = await asyncio.gather(*(_safe_fetch(a) for a in adapters))
     combined = [event for batch in results for event in batch]
-    logger.info("aggregate: %d events from %d adapter(s)", len(combined), len(adapters))
-    return combined
+    # Collapse cross-source duplicates to canonical records (CLAUDE.md "Deduplication").
+    deduped = dedupe(combined)
+    logger.info(
+        "aggregate: %d events from %d adapter(s) (%d after dedup)",
+        len(combined),
+        len(adapters),
+        len(deduped),
+    )
+    return deduped
