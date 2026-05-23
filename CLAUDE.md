@@ -222,6 +222,8 @@ Modern, high-energy, photo-forward, **mobile-first**. Bold ≠ chaotic — keep 
 
 - **LLM calls → use the `ai-hub` skills.** Any LLM call (query parsing, ranking assistance, optional agenda arrangement, translation) goes through the relevant `ai-hub` skill / `.md`, not hand-rolled provider calls. Keep all LLM interaction behind that layer so models, prompts, and cost controls stay centralized.
 - **Up-to-date references → use `context7`.** Pull current docs/API references for any library or framework (Next.js 16, FastAPI, Pydantic, `uv`, PostGIS, etc.) via **context7** rather than relying on memory.
+- **Next.js 16 is not the Next.js you know.** Breaking changes vs. earlier majors — APIs, conventions, and file structure may all differ from training data. Before writing or editing anything under `frontend/`, read the relevant guide in `frontend/node_modules/next/dist/docs/` (also flagged by `frontend/AGENTS.md`) and heed deprecation notices.
+- **API key setup → see `docs/API_KEYS.md`.** Per-provider instructions for obtaining and wiring each integration's credentials live there; `.env.example` is the authoritative variable list.
 - **Development → use the `feature-dev` plugin.** Run feature implementation through the **feature-dev** workflow.
 - **Planning → use brainstorming.** Use the **brainstorming** workflow for planning and scoping before implementation.
 - **Python ops → always `uv`.** Install, lock, sync, and run via `uv`.

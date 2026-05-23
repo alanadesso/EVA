@@ -201,9 +201,7 @@ def test_shortlist_uses_store_when_non_empty(
         def list_active_events(self) -> list[Event]:
             return stored
 
-    monkeypatch.setattr(
-        "eva_api.routers.shortlist.get_event_store", lambda _settings: _Store()
-    )
+    monkeypatch.setattr("eva_api.routers.shortlist.get_event_store", lambda _settings: _Store())
 
     response = client.get("/shortlist")
     assert response.status_code == 200
@@ -225,10 +223,9 @@ def test_shortlist_falls_back_to_seed_when_store_empty(
     monkeypatch.setattr(
         "eva_api.routers.shortlist.get_event_store", lambda _settings: _EmptyStore()
     )
-    # Ensure no live source is configured so the fallback resolves to seed.
-    settings = get_settings()
-    monkeypatch.setattr(settings, "ticketmaster_consumer_key", None)
-    monkeypatch.setattr(settings, "ticketmaster_api_key", None)
+    # Pretend no live source is configured so the fallback resolves to seed (the live
+    # gate now checks ``active_adapters`` for ANY configured adapter, not just TM).
+    monkeypatch.setattr("eva_api.routers.shortlist.active_adapters", lambda _s: [])
 
     response = client.get("/shortlist")
     assert response.status_code == 200
@@ -245,9 +242,7 @@ def test_shortlist_falls_back_to_seed_when_store_errors(
     monkeypatch.setattr(
         "eva_api.routers.shortlist.get_event_store", lambda _settings: _BrokenStore()
     )
-    settings = get_settings()
-    monkeypatch.setattr(settings, "ticketmaster_consumer_key", None)
-    monkeypatch.setattr(settings, "ticketmaster_api_key", None)
+    monkeypatch.setattr("eva_api.routers.shortlist.active_adapters", lambda _s: [])
 
     response = client.get("/shortlist")
     assert response.status_code == 200

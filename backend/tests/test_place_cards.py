@@ -32,6 +32,19 @@ from eva_api.routers import places as places_router
 from eva_api.settings import Settings
 
 
+@pytest.fixture(autouse=True)
+def _isolate_places_routes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Per-test default: no store (force the on-demand path) + no OSM discovery.
+
+    Tests opt back into the store path explicitly by re-patching ``get_place_card_store``.
+    Keeping discovery off by default means the route only generates cards for the seed
+    set, so the existing assertions about counts/shape don't drift when SEED_VENUES grows.
+    """
+
+    monkeypatch.setattr(places_router, "get_place_card_store", lambda settings: None)
+    monkeypatch.setattr(places_router, "discover_city_venues", lambda c, s, limit=0: [])
+
+
 def _venue() -> Venue:
     return Venue(name="Test Jazz Bar", type="bar", city="Lugano")
 
@@ -304,9 +317,7 @@ def test_fetch_free_image_wikimedia_returns_url_and_attribution() -> None:
 @respx.mock
 def test_fetch_free_image_wikimedia_empty_and_no_unsplash_returns_none() -> None:
     # Wikimedia returns no pages, no Unsplash key -> graceful None (no image).
-    respx.get(_WIKIMEDIA_API_URL).mock(
-        return_value=httpx.Response(200, json={"batchcomplete": ""})
-    )
+    respx.get(_WIKIMEDIA_API_URL).mock(return_value=httpx.Response(200, json={"batchcomplete": ""}))
 
     assert fetch_free_image("nothing matches", _settings()) is None
 
@@ -340,9 +351,6 @@ def _stub_card(venue: Venue) -> PlaceCard:
 def test_places_endpoint_returns_cards_for_known_city(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Reset the in-process TTL cache so prior tests don't bleed in.
-    places_router._cache.clear()
-
     async def fake_generate(venue: Venue, **kwargs: object) -> PlaceCard:
         return _stub_card(venue)
 
@@ -371,13 +379,40 @@ def test_places_endpoint_unknown_city_returns_404(client: TestClient) -> None:
     assert response.status_code == 404
 
 
+def test_places_endpoint_serves_from_store_when_prewarmed(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """When pre-warmed cards exist for the city, ``/places`` returns them as-is and
+    never calls the on-demand generator (the whole point of the prewarm pipeline)."""
+
+    venue = Venue(name="Stored Bar", type="bar", city="Lugano")
+    stored = [_stub_card(venue)]
+
+    class FakeStore:
+        def list_for_city(self, city_id: str) -> list[PlaceCard]:
+            assert city_id == "lugano"
+            return stored
+
+    monkeypatch.setattr(places_router, "get_place_card_store", lambda settings: FakeStore())
+
+    def must_not_generate(*_: object, **__: object) -> None:  # pragma: no cover
+        raise AssertionError("Generator must not run when cards are pre-warmed.")
+
+    monkeypatch.setattr(places_router, "generate_place_card", must_not_generate)
+
+    response = client.get("/places?city=lugano")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["source"] == "store"
+    assert body["count"] == 1
+    assert body["place_cards"][0]["venue"]["name"] == "Stored Bar"
+
+
 def test_places_endpoint_skips_none_results(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """When the generator returns ``None`` for every venue (no public signals), the
     endpoint serves an empty list — never invents a card."""
-
-    places_router._cache.clear()
 
     async def always_none(venue: Venue, **kwargs: object) -> PlaceCard | None:
         return None

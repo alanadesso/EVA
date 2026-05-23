@@ -30,6 +30,10 @@ from eva_api.store.event_store import (
 from eva_api.store.event_store import (
     get_event_store as _get_supabase_store,
 )
+from eva_api.store.place_card_store import (
+    SqlPlaceCardStore,
+    get_place_card_store,
+)
 from eva_api.store.sql_store import SqlEventStore
 
 logger = logging.getLogger(__name__)
@@ -40,9 +44,11 @@ AnyEventStore = SqlEventStore | EventStore
 __all__ = [
     "EventStore",
     "SqlEventStore",
+    "SqlPlaceCardStore",
     "StoreError",
     "SupabaseEventStore",
     "get_event_store",
+    "get_place_card_store",
 ]
 
 

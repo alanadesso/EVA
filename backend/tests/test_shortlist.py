@@ -10,13 +10,13 @@ from eva_api.settings import get_settings
 
 @pytest.fixture
 def force_seed_path(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Force the seed fallback: disable the store (no DB file touched) and clear every
-    Ticketmaster credential on the cached settings (the live gate resolves the consumer
-    key first, then the legacy api key)."""
+    """Force the seed fallback: disable the store (no DB file touched) and pretend no
+    source adapter is configured. The non-search live gate now checks ``active_adapters``
+    (any configured source — Eventfrog / PredictHQ / etc., not just Ticketmaster), so
+    we stub that to empty rather than enumerating every individual credential."""
     settings = get_settings()
     monkeypatch.setattr(settings, "store_backend", "none")
-    monkeypatch.setattr(settings, "ticketmaster_consumer_key", None)
-    monkeypatch.setattr(settings, "ticketmaster_api_key", None)
+    monkeypatch.setattr("eva_api.routers.shortlist.active_adapters", lambda _s: [])
 
 
 def test_shortlist_seed_path(client: TestClient, force_seed_path: None) -> None:

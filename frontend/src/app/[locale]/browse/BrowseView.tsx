@@ -157,13 +157,10 @@ export function BrowseView() {
     setDatePreset("anytime");
     setText("");
     setRadiusKm(prefs.radiusKm);
+    // Also drop any committed semantic query so the next /shortlist fetch
+    // re-issues without ?q= and the live/store path returns the unfiltered set.
+    setCommittedQuery("");
   };
-
-  const hasActiveFilters =
-    categories.length > 0 ||
-    datePreset !== "anytime" ||
-    text.trim().length > 0 ||
-    radiusKm !== prefs.radiusKm;
 
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-6xl flex-col px-5 py-8">
@@ -370,18 +367,16 @@ export function BrowseView() {
           <p className="text-sm font-semibold text-text" aria-live="polite">
             {t("browse.resultCount", { count: filtered.length })}
           </p>
-          {hasActiveFilters && (
-            <button
-              type="button"
-              onClick={clearFilters}
-              className="inline-flex items-center gap-1.5 rounded-pill border-2 border-border bg-surface px-4 py-2 text-sm font-bold text-text transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
-            >
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M18 6 6 18M6 6l12 12" />
-              </svg>
-              {t("browse.clearFilters")}
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="inline-flex items-center gap-1.5 rounded-pill border-2 border-border bg-surface px-4 py-2 text-sm font-bold text-text transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+          >
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+            {t("browse.clearFilters")}
+          </button>
         </div>
       </section>
 

@@ -14,9 +14,10 @@ class ShortlistResponse(BaseModel):
 
     ``source`` tells the client where these came from: the persisted store
     (``"store"`` — events ingested into Supabase, the normal path), a live aggregation
-    pass (``"live"``), or the cold-start seed fallback (``"seed"``).
+    pass (``"live"``), the union of both when a search forced a live pass
+    (``"store+live"``), or the cold-start seed fallback (``"seed"``).
     """
 
     events: list[Event]
     count: int = Field(ge=0)
-    source: Literal["store", "live", "seed"]
+    source: Literal["store", "live", "store+live", "seed"]

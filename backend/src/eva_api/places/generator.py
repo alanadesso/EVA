@@ -68,7 +68,17 @@ def _gather_signals(
     settings: Settings,
     web_provider: WebSearchProvider,
 ) -> list[Signal]:
-    """Collect public, attributable signals from every configured source, defensively."""
+    """Collect public, attributable signals from every configured source, defensively.
+
+    Notably we do **not** include OSM signals here. ``research.osm.osm_signals`` returns
+    snippets describing amenities NEAR the venue (within 80m), not the venue itself —
+    feeding them to the LLM as "snippets about this venue" produces summaries
+    anchored to neighbouring places with sources pointing at unrelated OSM elements.
+    OSM data should be used as a category/genre prior (future work) or as a discovery
+    seed (already done in :func:`research.osm.discover_city_venues`), but not as
+    presentational signal text. An OSM-discovered venue with no Reddit / Google Maps /
+    web-search mention correctly yields no card — CLAUDE.md "never invent".
+    """
 
     signals: list[Signal] = []
     signals.extend(google_maps_signals(venue, settings))
@@ -194,9 +204,7 @@ async def generate_place_card(
     # Image lookup: a query mixing venue + city + type/category gives Wikimedia / Unsplash
     # the best shot at a relevant photo. ``None`` is fine — frontend renders a gradient.
     image_query = " ".join(
-        part
-        for part in (venue.name, venue.city or "", venue.type or category.value)
-        if part
+        part for part in (venue.name, venue.city or "", venue.type or category.value) if part
     ).strip()
     image = fetch_free_image(image_query, settings)
     image_url = image["url"] if image else None

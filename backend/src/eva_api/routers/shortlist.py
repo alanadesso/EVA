@@ -18,14 +18,16 @@ endpoint behaves exactly as before for backwards compatibility.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Literal
 
 from fastapi import APIRouter
 
-from eva_api.adapters.registry import aggregate
+from eva_api.adapters.registry import active_adapters, aggregate
 from eva_api.data.cities import get_city
 from eva_api.data.seed import seed_events
+from eva_api.dedup import dedupe
 from eva_api.models import Event
 from eva_api.query import parse_query
 from eva_api.ranking import rank_events
@@ -33,6 +35,12 @@ from eva_api.ranking.ranker import semantic_rerank
 from eva_api.schemas.shortlist import ShortlistResponse
 from eva_api.settings import Settings, get_settings
 from eva_api.store import StoreError, get_event_store
+
+# Max wall-clock budget for the live aggregation pass triggered by ?q=.
+# Source adapters fan out concurrently inside aggregate() already, but the slowest
+# (Tavily / research extractor) can stall for tens of seconds. Cap the whole pass so
+# /shortlist stays responsive — on timeout we just keep whatever the store returned.
+_LIVE_SEARCH_TIMEOUT_S = 12.0
 
 logger = logging.getLogger(__name__)
 
@@ -84,60 +92,113 @@ def _scope_settings(
 def _filter_by_city(events: list[Event], city_display_name: str | None) -> list[Event]:
     """Restrict events to those whose ``venue.city`` matches ``city_display_name``.
 
-    Case-insensitive equality. If no events match, return the original list rather than
-    an empty one — the city filter must not break the endpoint when the store hasn't yet
-    been seeded for that city (CLAUDE.md: graceful degradation).
+    Case-insensitive equality. Returns ``[]`` when nothing matches — callers handle the
+    empty case (fall through to live aggregation or seed). The previous behaviour of
+    returning the unfiltered list "for graceful degradation" leaked the wrong city's
+    events: requesting ``/shortlist?city=basel`` against a Lugano-populated store
+    would silently return Lugano events labelled as a Basel response.
     """
     if not city_display_name:
         return events
     needle = city_display_name.strip().lower()
-    filtered = [e for e in events if (e.venue.city or "").strip().lower() == needle]
-    return filtered if filtered else events
+    return [e for e in events if (e.venue.city or "").strip().lower() == needle]
+
+
+async def _live_aggregate(settings: Settings) -> list[Event]:
+    """Run the live source-adapter fan-out under a wall-clock budget. Never raises.
+
+    Returns ``[]`` on timeout or any error so callers can fall back gracefully.
+    """
+    try:
+        return await asyncio.wait_for(aggregate(settings), timeout=_LIVE_SEARCH_TIMEOUT_S)
+    except TimeoutError:
+        logger.warning(
+            "shortlist: live aggregation exceeded %.1fs budget; returning empty",
+            _LIVE_SEARCH_TIMEOUT_S,
+        )
+        return []
+    except Exception:  # noqa: BLE001 — never fail the endpoint on aggregation errors.
+        logger.exception("shortlist: live aggregation failed")
+        return []
+
+
+def _read_store(settings: Settings, *, city_display_name: str | None) -> list[Event] | None:
+    """Best-effort store read. Returns ``None`` when the store is absent or errored,
+    so callers can distinguish "empty store" from "no store at all"."""
+    try:
+        store = get_event_store(settings)
+    except StoreError:
+        logger.exception("shortlist: store init failed")
+        return None
+    if store is None:
+        return None
+    try:
+        stored = [event for event in store.list_active_events() if event.is_active]
+    except StoreError:
+        logger.exception("shortlist: store read failed; falling back to live/seed")
+        return None
+    return _filter_by_city(stored, city_display_name)
 
 
 async def _active_events(
     settings: Settings,
     *,
     city_display_name: str | None = None,
-) -> tuple[list[Event], Literal["store", "live", "seed"]]:
-    """Return the active-index events plus their source label ("store"/"live"/"seed").
+    force_live: bool = False,
+) -> tuple[list[Event], Literal["store", "live", "store+live", "seed"]]:
+    """Return the active-index events plus their source label.
 
-    Store path FIRST (the normal path: events recently ingested into the configured store
-    — SQLite by default, Postgres or Supabase optionally — served without hitting source
-    adapters per request). When the store is unconfigured, empty, or errors, degrade
-    gracefully to the existing live aggregation, then to the cold-start seed. The
-    active-index filter and the source-link invariant hold on every path.
+    Default path (``force_live=False``): store FIRST (the normal cached path — events
+    recently ingested into the configured store, served without hitting source adapters
+    per request). Falls back to a live aggregation when the store is empty/unreachable,
+    then to the cold-start seed. The active-index filter and the source-link invariant
+    hold on every path.
+
+    Search path (``force_live=True``): always run live aggregation IN ADDITION to the
+    store, then union + dedupe. This is what makes ``/shortlist?q=...`` feel "alive" —
+    Eventfrog / Tavily / research extractors actually run on demand instead of only
+    being ingested ahead of time. Bounded by ``_LIVE_SEARCH_TIMEOUT_S`` so a slow
+    adapter cannot stall the response; on timeout we still serve the store.
     """
 
-    try:
-        store = get_event_store(settings)
-        if store is not None:
-            stored = [event for event in store.list_active_events() if event.is_active]
-            stored = _filter_by_city(stored, city_display_name)
-            if stored:
-                logger.info("shortlist: serving %d stored events", len(stored))
-                return stored, "store"
-            logger.info("shortlist: store empty; falling back to live/seed")
-    except StoreError:
-        # The store is configured but unreachable/broken — never fail the endpoint,
-        # fall through to the live/seed path (CLAUDE.md: graceful degradation).
-        logger.exception("shortlist: store read failed; falling back to live/seed")
+    stored = _read_store(settings, city_display_name=city_display_name) or []
 
-    if settings.ticketmaster_key:
-        try:
-            live = await aggregate(settings)
-        except Exception:  # noqa: BLE001 — never fail the endpoint on aggregation errors.
-            logger.exception("shortlist: live aggregation failed")
-            live = []
-        active_live = [event for event in live if event.is_active]
-        active_live = _filter_by_city(active_live, city_display_name)
+    if force_live:
+        live_raw = await _live_aggregate(settings)
+        live_active = _filter_by_city(
+            [event for event in live_raw if event.is_active],
+            city_display_name,
+        )
+        union = dedupe(stored + live_active)
+        if union:
+            logger.info(
+                "shortlist: search union — %d stored + %d live -> %d after dedup",
+                len(stored),
+                len(live_active),
+                len(union),
+            )
+            return union, "store+live"
+        # Both empty → fall through to the seed so the deck still renders.
+
+    elif stored:
+        logger.info("shortlist: serving %d stored events", len(stored))
+        return stored, "store"
+
+    # No search, no store — legacy live-only path. Only worth running when at least one
+    # source adapter is configured (any of Ticketmaster / Eventfrog / Eventbrite /
+    # PredictHQ / Songkick / Bandsintown / research). Previously this was gated solely
+    # on ticketmaster_key, which silently skipped the live pass on Eventfrog-only setups.
+    if not force_live and active_adapters(settings):
+        live_raw = await _live_aggregate(settings)
+        active_live = _filter_by_city(
+            [event for event in live_raw if event.is_active],
+            city_display_name,
+        )
         if active_live:
             logger.info("shortlist: serving %d live events", len(active_live))
             return active_live, "live"
-        # Cold start: the source is down or has no Lugano coverage yet — seed the city
-        # rather than serve an empty deck (CLAUDE.md: graceful degradation + cold-start seed).
         logger.info("shortlist: live path yielded no active events; falling back to seed")
-    else:
+    elif not force_live:
         logger.info("shortlist: no live source configured; serving seed")
 
     seeded = [event for event in seed_events() if event.is_active]
@@ -158,7 +219,15 @@ async def get_shortlist(
         base_settings, city=city, lat=lat, lon=lon, radius_km=radius_km
     )
 
-    active, source = await _active_events(settings, city_display_name=city_display_name)
+    # A user search (?q=...) is the moment to invest in a live pass: union the store
+    # with a fresh aggregate() so Eventfrog / Tavily / research extractors actually
+    # run on demand instead of only being ingested ahead of time.
+    force_live = bool(q and q.strip())
+    active, source = await _active_events(
+        settings,
+        city_display_name=city_display_name,
+        force_live=force_live,
+    )
 
     if q is not None:
         # Parse the free text into a typed query (never raises) and rank the active events
