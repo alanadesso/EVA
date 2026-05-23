@@ -106,8 +106,12 @@ class Settings(BaseSettings):
 
     # --- Geocoding: open-source Nominatim/OSM (no key; needs a descriptive UA) ---
     # An OSS alternative to Google Maps for the PoC. Respect the OSM usage policy
-    # (<=1 req/s, identify yourself). Google Maps stays optional via google_maps_api_key.
-    nominatim_user_agent: str = "eva-poc/0.1 (lugano event aggregator)"
+    # (<=1 req/s, identify yourself with a real contact URL). Same UA is also sent on
+    # Overpass POSTs (research/osm.py) — see Wikimedia note above for why a bare
+    # project name is not enough; OSM/Overpass operators block UAs without contact.
+    nominatim_user_agent: str = (
+        "eva-poc/0.1 (https://github.com/alanadesso/EVA; lugano event aggregator)"
+    )
     nominatim_base_url: str = "https://nominatim.openstreetmap.org"
 
     # --- Observability & analytics (all guarded: no-op when unset) ---
@@ -127,8 +131,13 @@ class Settings(BaseSettings):
     default_city: str = "lugano"
 
     # --- Free image APIs for AI place cards (Wikimedia is keyless) ---
-    # Wikimedia Commons requires a descriptive User-Agent per its usage policy.
-    wikimedia_user_agent: str = "eva-poc/0.1 (lugano event aggregator)"
+    # Wikimedia Commons requires a descriptive User-Agent that includes a contact URL
+    # or email per its UA policy (https://meta.wikimedia.org/wiki/User-Agent_policy);
+    # generic UAs without contact info are rate-limited or 403'd. Override via env if
+    # forking — keep a real contact in the string so Wikimedia ops can reach you.
+    wikimedia_user_agent: str = (
+        "eva-poc/0.1 (https://github.com/alanadesso/EVA; lugano event aggregator)"
+    )
     # Optional Unsplash fallback. Leave blank to disable.
     unsplash_access_key: str | None = None
 
