@@ -144,10 +144,16 @@ class Settings(BaseSettings):
     # --- Semantic re-rank (LLM via ai-hub) ---
     semantic_rerank_enabled: bool = True
 
-    # Sanitise optional credentials: a `.env` line like `EVENTFROG_API_KEY= ` (trailing
-    # space from a copy-paste) otherwise resolves to a truthy " ", slips past the
-    # `if settings.eventfrog_api_key:` adapter guard, and breaks the Bearer header with
-    # a cryptic 401. Strip whitespace and treat blank as unset.
+    # Sanitise optional credentials. Two classes of `.env` garbage we have to defend
+    # against, because pydantic-settings (python-dotenv) does NOT clean either:
+    #
+    # 1) `EVENTFROG_API_KEY= ` (trailing space from a copy-paste) — resolves to a
+    #    truthy " ", slips past the `if settings.eventfrog_api_key:` adapter guard, and
+    #    breaks the Bearer header with a cryptic 401. Strip whitespace + treat blank.
+    # 2) `EVENTBRITE_OAUTH_TOKEN=    # private OAuth token of the connected organizer`
+    #    — python-dotenv does NOT treat the `# ...` tail as a comment for unquoted
+    #    values, so the WHOLE comment text becomes the value. Same 401 outcome from a
+    #    bogus Bearer header. Any value starting with `#` is treated as unset.
     @field_validator(
         "aihub_api_key",
         "ticketmaster_consumer_key",
@@ -178,7 +184,12 @@ class Settings(BaseSettings):
     def _blank_optional_to_none(cls, value: object) -> object:
         if isinstance(value, str):
             stripped = value.strip()
-            return stripped or None
+            if not stripped or stripped.startswith("#"):
+                # Blank, or an unquoted `.env` line whose value is actually just the
+                # inline comment text (python-dotenv doesn't strip those). Either way,
+                # treat as unset — better to disable an adapter than ship a bad header.
+                return None
+            return stripped
         return value
 
     @property

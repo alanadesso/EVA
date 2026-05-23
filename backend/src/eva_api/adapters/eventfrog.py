@@ -289,8 +289,11 @@ class EventfrogAdapter(SourceAdapter):
                 continue
             try:
                 normalized = _normalize(raw, locations_by_id)
-            except Exception:  # noqa: BLE001 — one bad event must not abort ingestion.
-                logger.warning("eventfrog: skipping unparseable event %s", raw.id)
+            except Exception as exc:  # noqa: BLE001 — one bad event must not abort ingestion.
+                # Include the exception so we can see WHY (Pydantic ValidationError on a
+                # missing field, naive datetime, bad URL, …) — silent skips made every
+                # eventfrog quirk look identical in the logs.
+                logger.warning("eventfrog: skipping unparseable event %s: %s", raw.id, exc)
                 continue
             if normalized is None:
                 logger.debug("eventfrog: skipping incomplete event %s", raw.id)

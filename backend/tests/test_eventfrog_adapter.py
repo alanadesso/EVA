@@ -262,3 +262,25 @@ def test_settings_strips_whitespace_credentials(monkeypatch: pytest.MonkeyPatch)
     assert settings.ticketmaster_consumer_key is None
     assert settings.supabase_url is None
     assert settings.ticketmaster_key is None  # the property also degrades cleanly
+
+
+def test_settings_treats_inline_env_comment_as_unset(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """`.env` lines like ``EVENTBRITE_OAUTH_TOKEN=    # comment text here`` are read
+    by python-dotenv as the LITERAL comment string (it doesn't strip `#` tails on
+    unquoted values), which used to slip past the truthy adapter guards and produce
+    a 401 from a bogus Bearer header. Values starting with ``#`` must resolve to None."""
+
+    monkeypatch.setenv(
+        "EVENTBRITE_OAUTH_TOKEN", "# private OAuth token of the connected organizer"
+    )
+    monkeypatch.setenv(
+        "EVENTBRITE_ORGANIZATION_ID", "# the numeric org id whose events should be ingested"
+    )
+    monkeypatch.setenv("PREDICTHQ_TOKEN", "    # optional: cold-start density / dedup")
+
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert settings.eventbrite_oauth_token is None
+    assert settings.eventbrite_organization_id is None
+    assert settings.predicthq_token is None
