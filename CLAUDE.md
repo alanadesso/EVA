@@ -11,14 +11,34 @@ A **preference-aware event aggregator** (Lugano first, built to scale beyond). I
 
 ## Repository status (read first)
 
-**Walking skeleton + tooling expansion in place.** Backend `/shortlist?q=...` parses a
-free-text query (`query/parser.py`, ai-hub + heuristic fallback), aggregates across source
-adapters, **ranks** to the query (`ranking/ranker.py`), and serves source-linked canonical
-events (live Ticketmaster when keyed, else cold-start seed) → the Next.js swipe deck.
+**Walking skeleton + multi-city, AI place cards, semantic re-rank, and dedup v1 in place.**
+Backend `/shortlist?q=...&city=...` parses a free-text query (`query/parser.py`, ai-hub +
+heuristic fallback), reads from the configured store first, then falls back to a live
+aggregate, then to a cold-start seed; the result is **content-ranked** to the query
+(`ranking/ranker.py`) and optionally **LLM semantic re-ranked** (`semantic_rerank`, top-N,
+opt-in via `semantic_rerank_enabled` + AI Hub key, defensive — any failure leaves order
+intact). Cross-source duplicates collapse to one canonical record via
+`dedup/dedupe.py` (rapidfuzz title + venue-name/geo blocking by city+day; source-priority
+merge — every source URL preserved). Multi-city: `data/cities.py` defines Lugano / Basel /
+Milano presets; `?city=` (or raw `lat`/`lon`/`radius_km`) scopes both live aggregation and
+the store-path filter (matched against `venue.city`).
+
+**`/places?city=...`** returns AI venue cards (`places/generator.py` + `models/place_card.py`)
+built from public, attributable signals (Google Maps, Reddit official API, Tavily web search)
+with a free image (Wikimedia → optional Unsplash) and an LLM-summarised vibe + highlights.
+The `PlaceCard` model has **no date field by design** — a place card can never become an
+event (CLAUDE.md "check this place" invariant). When no public signal is found for a venue,
+the card is skipped, not fabricated. Cached in-process for 1h.
 
 Source adapters (`adapters/`, all guarded on their key, register in `registry.py`):
 **ticketmaster** (live; uses the *Consumer Key* via `settings.ticketmaster_key`),
-**predicthq**, **eventfrog**, **songkick** (partner-gated), **bandsintown** (artist-scoped),
+**eventfrog** (live; Public API V1 — Bearer-auth via `settings.eventfrog_api_key`,
+two-step fetch of `/public/v1/events` then batched `/public/v1/locations`, EN-first
+multilingual-field squash, `lat/lng/r` geo filter; raw shapes in `_eventfrog_raw.py`),
+**eventbrite** (authorized-only — Eventbrite's public event-search was deprecated in 2020,
+so this adapter reads `/v3/organizations/{org_id}/events/` with an organizer's OAuth token;
+geo is a post-filter since the endpoint is org-scoped, not city-scoped),
+**predicthq**, **songkick** (partner-gated), **bandsintown** (artist-scoped),
 and **research** — a web-research adapter that LLM-extracts events from public Lugano pages
 (`research/extractor.py` + `data/lugano_sources.py`), robots/rate-limit/cache-respecting,
 low-confidence → `research/moderation.py`. All LLM calls go through `aihub.py`.
@@ -28,39 +48,49 @@ Venue profiling: `research/sources.py` (Reddit API + Google Maps), **Tavily** we
 Observability: `observability.py` (structlog + `X-Request-ID` middleware + guarded Sentry);
 frontend has client-only Sentry + PostHog (swipe analytics).
 
-**Serving from a store (not live per request):** when Supabase is configured
-(`SUPABASE_URL`/`SUPABASE_KEY`), `/shortlist` reads events from the Supabase `events` table
-first (`store/event_store.py`; table = `backend/supabase/schema.sql`), falling back to
-live aggregate → seed when unconfigured/empty/erroring. Populate the store on demand with
-`scripts/ingest.py` (caps ~5/source + seed dummy; a cron will call it later — not wired
-now). `scripts/ingest_research.py` is the separate Apify/LLM web-research ingest.
+**Serving from a store (not live per request).** `store_backend` selects the backend:
+`"sqlite"` (default — zero-setup, local file via SQLAlchemy `SqlEventStore`, schema
+auto-created), `"postgres"` (same `SqlEventStore`, needs `database_url`), `"supabase"` (the
+hosted `SupabaseEventStore`; table = `backend/supabase/schema.sql`), or `"none"`. When the
+selected store is unconfigured/empty/erroring, `/shortlist` falls back to live aggregate →
+seed. Populate the store on demand with `scripts/ingest.py` (caps ~5/source + seed dummy; a
+cron will call it later — not wired now). `scripts/ingest_research.py` is the separate
+Apify/LLM web-research ingest.
 
 **Frontend is a multi-view app** (not just the deck): bottom-tab shell (`components/NavBar.tsx`)
 over Home / **Browse** (filterable list, `lib/filter.ts`) / **Map** (OSM via Leaflet, client-only
-dynamic import) / **Discover** (the swipe deck) / **Agenda** (saved events + `.ics` export,
-`lib/ics.ts`) / **Settings** (interests, theme, location, data controls). Shared client state
-(agenda / dismissed / preferences) is localStorage-backed in `lib/store/AppStateProvider.tsx`
-(device-local; no accounts yet). Everything stays `output:'export'`-safe.
+dynamic import) / **Discover** (the swipe deck) / **Places** (AI venue cards from `/places`) /
+**Agenda** (saved events + `.ics` export, `lib/ics.ts`) / **Settings** (interests, theme,
+city, data controls). Shared client state (agenda / dismissed / preferences / **city**) is
+localStorage-backed in `lib/store/AppStateProvider.tsx` (device-local; no accounts yet).
+**i18n is live** for `en` + `it` — strings live in `frontend/messages/{en,it}.json`, surfaced
+through `src/i18n/I18nProvider.tsx`; `[locale]` routes to `/en/...` or `/it/...`. The IT
+catalog is generated by `scripts/translate_messages.py`. Everything stays `output:'export'`-safe.
 
 Layout: `backend/` (uv + FastAPI + Pydantic), `frontend/` (Next.js 16, static-export
 ready for Capacitor), `packages/contracts/` (shared Event/VenueProfile JSON Schema,
 **generated** from the Pydantic models — Pydantic stays the source of truth; regenerate
 with `scripts/export_contracts.py` after changing a model). `docker-compose.yml`
-(PostGIS + Redis) exists but is **not yet wired** — the slice runs infra-free.
+(PostGIS + Redis) exists but is **not yet wired** for the default SQLite path — the slice
+runs infra-free out of the box.
 
 **Commands** (also in `README.md`):
 - Backend (from `backend/`): `uv sync`; `uv run uvicorn eva_api.main:app --reload --port 8000`;
   `uv run pytest` (all, offline) / `uv run pytest tests/test_shortlist.py` (single);
-  `uv run ruff check .` + `uv run ruff format .`; `uv run python scripts/export_contracts.py`.
+  `uv run ruff check .` + `uv run ruff format .`; `uv run python scripts/export_contracts.py`;
+  `uv run python scripts/ingest.py` (populate the store); `uv run python scripts/translate_messages.py`
+  (regenerate the IT message catalog from `en.json`).
 - Frontend (from `frontend/`): `npm install`; `npm run dev` (→ `/en/deck`);
   `npm run build` (static `./out`, **must stay green** — proves no server-only feature
   broke static export / Capacitor compatibility); `npm run lint`.
 
 **Still unbuilt** (clean seams left for these): JS-rendering scrapers for SPA event sites
 (the raw-HTTP research adapter can't crack luganoeventi/LAC — an Apify-backed scraper is
-the next step), authorized IG/FB ingestion, dedup across sources (registry returns the raw
-union; `aggregate` has the dedup TODO), DB/PostGIS persistence, Redis cache, auth, Stripe,
-Capacitor wrap. Follow **Tech stack** + **Tooling & workflow
+the next step), authorized IG/FB ingestion, **dedup v2** (cross-day / postponed-event
+matching, embedding-based fuzzy match, Google Places `place_id` as canonical venue key —
+v1 collapses on title + venue-name/geo within a single city+day block), PostGIS / Redis
+cache wiring (the docker-compose services exist but the default `sqlite` backend doesn't
+use them yet), auth, Stripe, Capacitor wrap. Follow **Tech stack** + **Tooling & workflow
 conventions** below; plan with **brainstorming**, build via **feature-dev**, fetch docs
 via **context7**, route LLM calls through the **ai-hub** layer (`backend/src/eva_api/aihub.py`).
 
@@ -68,8 +98,15 @@ via **context7**, route LLM calls through the **ai-hub** layer (`backend/src/eva
 no `/api` rewrites, `images.unoptimized` — i18n uses a `[locale]` segment, the API is
 called cross-origin so the backend ships CORS); `pydantic-settings` reads the repo-root
 `.env` via `../.env` relative to the `backend/` CWD; the canonical `Event` requires
-`len(sources) >= 1` (sourceless events raise) and `VenueProfile` has **no date field** by
-design (a profile can never become an event).
+`len(sources) >= 1` (sourceless events raise) and **both** `VenueProfile` and `PlaceCard`
+have **no date field** by design (a profile/place can never become an event); the SQLite
+store path is relative to the backend CWD (`eva.db` by default) and the schema is created
+lazily on first use — deleting the file is how you reset local state; `semantic_rerank`
+and dedup are **defensive** (any LLM/parse/dedup failure must leave the active list
+intact, never break `/shortlist`); the `[locale]` segment list must include any new locale
+added to `frontend/messages/` or the static export won't generate that locale's routes;
+when adding a new city, mirror the entry in both `backend/.../data/cities.py` and
+`frontend/src/lib/cities.ts`.
 
 ## Core principles (do not violate)
 
@@ -202,6 +239,7 @@ Modern, high-energy, photo-forward, **mobile-first**. Bold ≠ chaotic — keep 
 - **Active index:** the set of future/ongoing events served to users.
 - **Venue registry:** curated table of venues with geocoded `place_id`; events inherit their venue's location, and it's the canonical venue key for dedup.
 - **Venue profile:** a summary of what a venue *usually does*, built from public third-party sources; powers "check this place" suggestions and parsing/ranking priors — never itself an event.
+- **Place card:** the presentational surface for "check this place" — a `PlaceCard` model carrying a venue, an LLM-summarised vibe + highlights, a free image, and attributable source links. Generated by `/places`; clearly labelled AI-generated; has **no date field by construction** so it cannot be mistaken for an event.
 - **Archive:** expired events retained (not served) for dedup, analytics, recommender training, and user history; hard-deleted only after a retention window.
 - **Shortlist:** the AI-narrowed, preference-ranked set of real events presented for swipe/select.
 - **Agenda:** the user's chosen set of events.

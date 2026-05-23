@@ -12,6 +12,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Literal
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -46,6 +47,10 @@ class Settings(BaseSettings):
     bandsintown_app_id: str | None = None
     songkick_api_key: str | None = None
     predicthq_token: str | None = None
+    # Eventbrite is organization-scoped (authorized-only — the legacy public event search
+    # was deprecated in 2020). Both values must be set to activate the adapter.
+    eventbrite_oauth_token: str | None = None
+    eventbrite_organization_id: str | None = None
 
     # --- Persistence: which backend serves the event index ---------------------------
     # The app serves events recently INGESTED into this store (scripts/ingest.py), not
@@ -74,7 +79,11 @@ class Settings(BaseSettings):
     supabase_key: str | None = None
 
     # --- Venue registry / geocoding ---
+    # `google_maps_api_key` is the production/billed key; `google_maps_demo_key` is an
+    # optional throwaway/demo key (handy for local development without billing exposure).
+    # Consumers should read the unified `google_maps_key` property so either source works.
     google_maps_api_key: str | None = None
+    google_maps_demo_key: str | None = None
 
     # --- Research: Reddit (official API, registered app — never feed scraping) ---
     reddit_client_id: str | None = None
@@ -126,6 +135,43 @@ class Settings(BaseSettings):
     # --- Semantic re-rank (LLM via ai-hub) ---
     semantic_rerank_enabled: bool = True
 
+    # Sanitise optional credentials: a `.env` line like `EVENTFROG_API_KEY= ` (trailing
+    # space from a copy-paste) otherwise resolves to a truthy " ", slips past the
+    # `if settings.eventfrog_api_key:` adapter guard, and breaks the Bearer header with
+    # a cryptic 401. Strip whitespace and treat blank as unset.
+    @field_validator(
+        "aihub_api_key",
+        "ticketmaster_consumer_key",
+        "ticketmaster_consumer_secret",
+        "ticketmaster_api_key",
+        "eventfrog_api_key",
+        "bandsintown_app_id",
+        "songkick_api_key",
+        "predicthq_token",
+        "eventbrite_oauth_token",
+        "eventbrite_organization_id",
+        "database_url",
+        "supabase_url",
+        "supabase_key",
+        "google_maps_api_key",
+        "google_maps_demo_key",
+        "reddit_client_id",
+        "reddit_client_secret",
+        "reddit_user_agent",
+        "tavily_api_key",
+        "apify_default_key",
+        "sentry_dsn",
+        "posthog_api_key",
+        "unsplash_access_key",
+        mode="before",
+    )
+    @classmethod
+    def _blank_optional_to_none(cls, value: object) -> object:
+        if isinstance(value, str):
+            stripped = value.strip()
+            return stripped or None
+        return value
+
     @property
     def supabase_enabled(self) -> bool:
         """True when both Supabase credentials are set, so the persistence store can be
@@ -137,6 +183,12 @@ class Settings(BaseSettings):
         """The value to send as the Discovery ``apikey`` — the Consumer Key, preferred,
         falling back to the legacy ``TICKETMASTER_API_KEY`` if that's all that's set."""
         return self.ticketmaster_consumer_key or self.ticketmaster_api_key
+
+    @property
+    def google_maps_key(self) -> str | None:
+        """The Google Maps key to use at runtime — production key preferred, demo key as
+        fallback. Returns ``None`` only when neither is set."""
+        return self.google_maps_api_key or self.google_maps_demo_key
 
 
 @lru_cache

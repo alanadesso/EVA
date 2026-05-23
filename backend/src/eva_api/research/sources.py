@@ -111,7 +111,7 @@ def google_maps_signals(venue: Venue, settings: Settings) -> list[Signal]:
     returns ``[]``. Defensive against network/parse errors.
     """
 
-    if not (settings.google_maps_api_key and venue.place_id):
+    if not (settings.google_maps_key and venue.place_id):
         logger.info("Google Maps gather skipped for %s (api_key or place_id missing)", venue.name)
         return []
 
@@ -126,7 +126,7 @@ def google_maps_signals(venue: Venue, settings: Settings) -> list[Signal]:
                 params={
                     "place_id": venue.place_id,
                     "fields": "name,types,reviews,editorial_summary",
-                    "key": settings.google_maps_api_key,
+                    "key": settings.google_maps_key,
                 },
             )
             resp.raise_for_status()

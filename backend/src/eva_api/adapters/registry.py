@@ -13,6 +13,7 @@ import logging
 
 from eva_api.adapters.bandsintown import BandsintownAdapter
 from eva_api.adapters.base import SourceAdapter
+from eva_api.adapters.eventbrite import EventbriteAdapter
 from eva_api.adapters.eventfrog import EventfrogAdapter
 from eva_api.adapters.predicthq import PredictHQAdapter
 from eva_api.adapters.research_adapter import ResearchAdapter
@@ -34,6 +35,14 @@ def active_adapters(settings: Settings) -> list[SourceAdapter]:
         adapters.append(PredictHQAdapter(settings.predicthq_token))
     if settings.eventfrog_api_key:
         adapters.append(EventfrogAdapter(settings.eventfrog_api_key))
+    # Eventbrite needs BOTH an OAuth token and a target organization id (org-scoped API).
+    if settings.eventbrite_oauth_token and settings.eventbrite_organization_id:
+        adapters.append(
+            EventbriteAdapter(
+                oauth_token=settings.eventbrite_oauth_token,
+                organization_id=settings.eventbrite_organization_id,
+            )
+        )
     if settings.songkick_api_key:
         adapters.append(SongkickAdapter(settings.songkick_api_key))
     # Bandsintown is artist-scoped (no city-wide geo endpoint): its geo fetch() is a no-op,
